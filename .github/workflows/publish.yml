@@ -1,0 +1,53 @@
+name: Publish docs bundle
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  # Runs on pull requests too: a page with broken frontmatter should fail here,
+  # not silently disappear from the sidebar of every site that renders it.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate every page
+        run: python scripts/build_docs_bundle.py --check
+
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build the bundle
+        run: python scripts/build_docs_bundle.py
+
+      # Consumers fetch this from a browser on another origin.
+      - name: Allow cross-origin reads
+        run: |
+          cp dist/docs-bundle.json dist/index.json
+          echo '{"headers":{"/*":{"access-control-allow-origin":"*"}}}' > dist/_headers
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,4 +1,11 @@
-# Token Tracking
+---
+title: Token Tracking
+slug: tokens
+category: Reference
+order: 2
+icon: Zap
+summary: Where token counts come from and how they are reported per message and per session.
+---
 
 ## What are tokens?
 
@@ -27,14 +34,6 @@ These are stored in the agent state and sent to the frontend with every response
 In the sidebar, you'll see:
 - ⚡ Total tokens used in this session
 - Each assistant message shows its individual token count (hover to expand)
-
-### CLI
-
-After each response:
-```
-  Tokens: prompt=45 | completion=12 | total=57
-  Session total: 182 tokens
-```
 
 ### API
 

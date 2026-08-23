@@ -1,4 +1,11 @@
-# Tools
+---
+title: Tools
+slug: tools
+category: Core Concepts
+order: 3
+icon: Wrench
+summary: The tool interface the agent calls, the built-in tools, and how to add your own.
+---
 
 ## What are tools?
 

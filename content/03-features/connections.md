@@ -1,15 +1,32 @@
-# Connected Services (OAuth)
+---
+title: Connected Services
+slug: connections
+category: Features
+order: 5
+icon: Link2
+summary: OAuth connections to Google, Microsoft and GitHub, and how their tokens are stored.
+---
 
 NOVA can act on the user's behalf in Google, Microsoft and GitHub. The user
 signs in **once from the UI** (sidebar → `connections`) and NOVA stores the
 resulting OAuth tokens; the provider MCP servers then reuse them.
+
+## What this gives you
+
+| Service | Surfaces | What the agent can do |
+| --- | --- | --- |
+| **Google** | Gmail, Calendar, Drive, Sheets, Docs | List, read and send mail; create, update and delete events; list Drive files; create spreadsheets and documents (11 tools) |
+| **Microsoft** | Outlook, Calendar, OneDrive | List, read and send mail; create, update and delete events; browse OneDrive (8 tools) |
+| **GitHub** | Repos, Issues, Pull requests | List and create repos; read files and commits; list, read, create and comment on issues; list pull requests (9 tools) |
+
+## Two roles, do not mix them up
 
 There are two distinct roles here, and it is worth keeping them apart:
 
 | Role | What they do | How often |
 | --- | --- | --- |
 | **User** | Opens the panel, clicks *Connect*, signs in. Nothing else. | Once per account |
-| **Operator** (you, deploying NOVA) | Registers NOVA as an application with each provider. | Once per deployment |
+| **Operator** (you, installing NOVA) | Registers NOVA as an application with each provider. | Once per install |
 
 The operator step cannot be skipped: Google, Microsoft and GitHub all require
 an application registered under a `client_id` / `client_secret` before they

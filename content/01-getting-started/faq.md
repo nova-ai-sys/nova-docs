@@ -1,4 +1,11 @@
-# FAQ
+---
+title: FAQ
+slug: faq
+category: Getting Started
+order: 3
+icon: HelpCircle
+summary: Short answers to the questions that come up most, each linking on to the full page.
+---
 
 Short answers to the questions that come up most. Each one links on to the
 guide that covers it in full.
@@ -11,7 +18,7 @@ guide that covers it in full.
 
 No. By default NOVA runs a local model through Ollama, so there is nothing to
 pay for and nothing to sign up to. API keys are only needed if you switch the
-provider to OpenAI or Anthropic, or if you want [Tavily](WEB_SEARCH.md) web
+provider to OpenAI or Anthropic, or if you want [Tavily](/docs/web-search) web
 search instead of the DuckDuckGo fallback.
 
 ### Which model should I use?
@@ -39,7 +46,7 @@ provider, web search, an external MCP server, or a connected account.
 
 ## Connected services
 
-See [CONNECTIONS.md](CONNECTIONS.md) for the full guide.
+See [Connected Services](/docs/connections) for the full guide.
 
 ### Why do I have to register an app before connecting my Google account?
 
@@ -80,7 +87,7 @@ typing it.
 Yes — each service is a real MCP server (`nova-google`, `nova-microsoft`,
 `nova-github`). Point Claude Desktop or your IDE at them with `make mcp-google`
 and they work. NOVA's own agent binds the same functions in-process, so it does
-not pay the transport cost. See [MCP.md](MCP.md).
+not pay the transport cost. See [MCP](/docs/mcp).
 
 ---
 
@@ -103,13 +110,13 @@ just acts.
 
 Yes. Facts are extracted from conversations in the background and injected into
 later ones, alongside episodic summaries. Both are viewable and clearable from
-the memory endpoints or the UI — see [MEMORY_RAG.md](MEMORY_RAG.md).
+the memory endpoints or the UI — see [Memory & RAG](/docs/memory).
 
 ### Is the code the agent writes sandboxed?
 
 It runs in a subprocess with restricted imports and a timeout. It is a guard
 rail, not a jail — do not point it at untrusted input and expect containment.
-See [CODE_EXECUTION.md](CODE_EXECUTION.md).
+See [Code Execution](/docs/code-execution).
 
 ### Can I stop a response mid-generation?
 
@@ -124,7 +131,7 @@ Yes, from the UI, or via `POST /api/v1/chat/stop/{session_id}`.
 **N**eural **O**rchestration & **V**irtual **A**gent. The orchestration half is
 literal: a supervisor graph splits a request across specialised agents rather
 than making one agent juggle every tool. It ships — see
-[MULTI_AGENT.md](MULTI_AGENT.md).
+[Multi-agent](/docs/multi-agent).
 
 ### Does every message go through the multi-agent orchestrator?
 

@@ -1,4 +1,11 @@
-# Multi-agent orchestration (A2A)
+---
+title: Multi-agent (A2A)
+slug: multi-agent
+category: Core Concepts
+order: 2
+icon: Network
+summary: How NOVA splits one request across specialised agents and contains failures.
+---
 
 How NOVA splits one request across specialised agents, what stops a run from
 going in circles, and how to plug in an agent that lives somewhere else.

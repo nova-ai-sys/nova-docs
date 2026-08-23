@@ -1,4 +1,11 @@
-# MCP — Model Context Protocol
+---
+title: MCP Integration
+slug: mcp
+category: Features
+order: 4
+icon: Plug
+summary: NOVA as an MCP client and as an MCP server, and how external tool servers are wired in.
+---
 
 ## What is MCP?
 
@@ -89,7 +96,7 @@ make mcp-http
 ## Connected-service MCP servers
 
 Three further servers act on the user's own accounts. They read the OAuth
-tokens stored by the connections panel (see [CONNECTIONS.md](CONNECTIONS.md)),
+tokens stored by the connections panel (see [Connected Services](/docs/connections)),
 so there is nothing to configure per server.
 
 | Server | Module | Tools |

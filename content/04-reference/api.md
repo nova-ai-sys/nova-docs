@@ -1,4 +1,11 @@
-# NOVA Agent API Reference
+---
+title: API Reference
+slug: api
+category: Reference
+order: 1
+icon: FileText
+summary: Every REST endpoint the frontend uses: request shapes, responses and streaming events.
+---
 
 Base URL: `http://localhost:8000/api/v1`
 
@@ -87,7 +94,7 @@ Send a message and receive the response as a Server-Sent Events (SSE) stream.
 **Orchestration events.** A request that the planner splits across several
 agents also emits the events below, each carrying the `run_id` of that turn.
 A single-agent turn emits none of them. See
-[Multi-agent](MULTI_AGENT.md) for the mechanics.
+[Multi-agent](/docs/multi-agent) for the mechanics.
 
 | Event | Data | Description |
 |-------|------|-------------|
@@ -291,7 +298,7 @@ List all models available in the connected Ollama instance.
 ## Connections
 
 OAuth connections to Google, Microsoft and GitHub. See
-[CONNECTIONS.md](CONNECTIONS.md) for the flow these endpoints implement.
+[Connected Services](/docs/connections) for the flow these endpoints implement.
 
 ### GET /api/v1/connections
 
@@ -315,8 +322,7 @@ Return the connection state of every supported provider.
       "redirect_uri": "http://localhost:5173/api/v1/connections/google/callback",
       "supports_auto_setup": false
     }
-  ],
-  "is_admin": true
+  ]
 }
 ```
 
@@ -350,7 +356,7 @@ directly by clients.
 Disconnect the account and delete NOVA's copy of its tokens. This does not
 revoke the grant provider-side.
 
-### Application setup (admin only)
+### Application setup
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -708,7 +714,7 @@ Get execution logs for a scheduled task.
 
 ## A2A (agent-to-agent)
 
-Endpoints another AI agent talks to. See [Multi-agent](MULTI_AGENT.md) for how
+Endpoints another AI agent talks to. See [Multi-agent](/docs/multi-agent) for how
 NOVA discovers and dispatches to peers.
 
 ### GET /.well-known/agent-card.json

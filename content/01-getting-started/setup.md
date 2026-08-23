@@ -1,4 +1,11 @@
-# NOVA Setup Guide
+---
+title: Setup Guide
+slug: setup
+category: Getting Started
+order: 1
+icon: Rocket
+summary: Install NOVA, pull the Ollama models it needs and start the API and web UI.
+---
 
 ## Prerequisites
 
@@ -59,7 +66,7 @@ Key `.env` variables:
 
 OAuth client ids and secrets are **not** set here — enter them in the connections
 setup wizard, which stores them encrypted in the database. See
-[CONNECTIONS.md](CONNECTIONS.md).
+[Connected Services](/docs/connections).
 
 ### 4. Install dependencies
 
@@ -92,7 +99,6 @@ Open http://localhost:5173 in your browser and start chatting.
 | `make dev` | Full stack (API + UI) |
 | `make api` | API only (port 8000) |
 | `make ui` | Frontend only (port 5173) |
-| `uv run nova` | CLI mode |
 | `make test` | Run tests |
 
 ## Optional: Web Search
@@ -142,7 +148,7 @@ NOVA_A2A_PEERS=https://acme.example,https://research.internal
 
 An unreachable peer is simply left out, and a peer can never shadow a built-in
 skill. NOVA itself answers on `{NOVA_PUBLIC_URL}/a2a`, so two instances can
-peer with each other. Details in [MULTI_AGENT.md](MULTI_AGENT.md).
+peer with each other. Details in [Multi-agent](/docs/multi-agent).
 
 ## Connecting MCP servers
 
@@ -153,7 +159,7 @@ Edit `mcp_servers.json` in the project root to add external tool servers. Restar
 To let NOVA work inside your own mail, calendar, files and repositories, register
 the OAuth applications once and then sign in from the sidebar → `connections`.
 The full walkthrough — including the one-click GitHub App and the Microsoft
-script — is in [CONNECTIONS.md](CONNECTIONS.md).
+script — is in [Connected Services](/docs/connections).
 
 ## Troubleshooting
 
@@ -167,4 +173,4 @@ script — is in [CONNECTIONS.md](CONNECTIONS.md).
 | Agent invents tool names / wrong dates | Context window too small — raise `NOVA_NUM_CTX` |
 | `redirect_uri_mismatch` on sign-in | `NOVA_PUBLIC_URL` must match the URI registered with the provider |
 
-More answers in the [FAQ](FAQ.md).
+More answers in the [FAQ](/docs/faq).

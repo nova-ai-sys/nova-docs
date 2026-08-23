@@ -1,4 +1,11 @@
-# Scheduled Tasks
+---
+title: Scheduled Tasks
+slug: scheduler
+category: Features
+order: 3
+icon: Clock
+summary: Cron-style automations that run the agent on a schedule and record every execution.
+---
 
 ## Overview
 

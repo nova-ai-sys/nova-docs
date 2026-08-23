@@ -1,4 +1,11 @@
-# NOVA Agent Capabilities
+---
+title: Capabilities
+slug: capabilities
+category: Getting Started
+order: 2
+icon: Zap
+summary: What NOVA can actually do, from tool calls and memory to scheduled automations.
+---
 
 This document covers all major capabilities of the NOVA agent, how they work, and how to use them.
 
@@ -11,7 +18,7 @@ This document covers all major capabilities of the NOVA agent, how they work, an
 **How it works:** Each user message enters the orchestrator graph, which first asks whether the request is worth splitting across several agents (capability 10). Most are not, and those fall through to the single-agent ReAct loop described here: the agent node calls the LLM, which decides whether to respond directly or invoke a tool. If a tool is called, the result feeds back into the graph for another reasoning step. This loop continues until the agent produces a final answer. Token usage is tracked across all iterations.
 
 **How to use it:**
-- Send messages via the REST API (`POST /api/v1/chat`) or the CLI (`uv run nova`).
+- Send messages via the web UI, or straight to the REST API (`POST /api/v1/chat`).
 - For real-time output, use the streaming endpoint (`POST /api/v1/chat/stream`), which delivers tokens via Server-Sent Events as they are generated.
 - Provide a `session_id` to maintain conversation continuity across requests.
 
@@ -160,7 +167,7 @@ Only services the user is signed into contribute tools. This is a hard requireme
 **Configuration:**
 - `NOVA_PUBLIC_URL` — every redirect URI is derived from it.
 - `NOVA_ENCRYPTION_KEY` — Fernet key protecting tokens at rest; auto-generated into `data/.connection_key` if unset.
-- Client ids and secrets live in the encrypted database, not `.env`. See [CONNECTIONS.md](CONNECTIONS.md).
+- Client ids and secrets live in the encrypted database, not `.env`. See [Connected Services](/docs/connections).
 
 ---
 
@@ -170,7 +177,7 @@ Only services the user is signed into contribute tools. This is a hard requireme
 
 **How it works:** A planner turns the request into a DAG of tasks, each naming a *skill* rather than an agent. The executor runs the DAG in dependency waves, so independent tasks overlap instead of queueing. Every task runs under a budget (steps, tool calls, wall clock, repeated calls); hitting a limit stops the tool loop but does not fail the task — the agent answers from what it already gathered. Failures are contained per task: transient ones are retried, wrong approaches are replanned once, and a task whose dependency produced nothing is skipped rather than sent to invent an answer. The aggregator then merges the artifacts, reporting honestly on whatever did not work.
 
-Splitting is not free, so the planner is allowed to decline. A plan of fewer than two tasks routes the turn to the single-agent graph instead — the path most turns take. See [MULTI_AGENT.md](MULTI_AGENT.md) for the graph, the budgets and the failure modes.
+Splitting is not free, so the planner is allowed to decline. A plan of fewer than two tasks routes the turn to the single-agent graph instead — the path most turns take. See [Multi-agent](/docs/multi-agent) for the graph, the budgets and the failure modes.
 
 **How to use it:**
 - Nothing to switch on. Ask for several things at once and the split happens by itself.

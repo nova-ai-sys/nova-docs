@@ -1,4 +1,11 @@
-# Architecture
+---
+title: Architecture
+slug: architecture
+category: Core Concepts
+order: 1
+icon: Cpu
+summary: How the LangGraph loop, the API layer and the storage backends fit together.
+---
 
 ## Overview
 
@@ -12,7 +19,7 @@ NOVA follows a **ReAct** (Reasoning + Acting) pattern powered by **LangGraph**. 
 Layers 3 and 4 are alternatives, not a stack. Every turn enters the
 orchestrator; a request it declines to split falls through to the single-agent
 graph described in this document, which is the path most turns take. See
-[Multi-agent](MULTI_AGENT.md) for the other one.
+[Multi-agent](/docs/multi-agent) for the other one.
 
 ## Message Flow
 
@@ -300,8 +307,9 @@ data/
   `localStorage`; the full message content of each session is what lives in
   `data/sessions/`. Selecting a session in the UI fetches it via
   `GET /chat/history/{session_id}`.
-- **Authentication** (production only) is handled by AWS Cognito — NOVA keeps
-  no local user/account database.
+- **No authentication.** NOVA runs on the user's own machine against their own
+  Ollama, so there is one operator and no account database. Service tokens are
+  stored under a single local identity (`connections/context.py`).
 
 ## API Layer
 
@@ -316,7 +324,7 @@ data/
 ### REST Routes
 
 Forty endpoints under `/api/v1`, plus `GET /health` and the two A2A endpoints
-that RFC 8615 pins to the origin. [API_REFERENCE.md](API_REFERENCE.md) documents
+that RFC 8615 pins to the origin. [API Reference](/docs/api) documents
 each one with examples.
 
 | Group | Endpoints |

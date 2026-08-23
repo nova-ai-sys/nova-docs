@@ -1,4 +1,11 @@
-# Tech Stack
+---
+title: Tech Stack
+slug: tech-stack
+category: Reference
+order: 3
+icon: Database
+summary: The libraries NOVA is built on, on both the Python and the TypeScript side.
+---
 
 ## Backend (Python)
 

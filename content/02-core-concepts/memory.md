@@ -1,4 +1,11 @@
-# Memory System and RAG Pipeline
+---
+title: Memory & RAG
+slug: memory
+category: Core Concepts
+order: 4
+icon: Brain
+summary: Conversation memory, episodic recall and retrieval over your own documents.
+---
 
 ## Memory System
 
