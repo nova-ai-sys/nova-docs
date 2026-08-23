@@ -46,4 +46,8 @@ Standard library only, no dependencies to install.
   a behaviour, verify it against `nova-api` or `nova-frontend` — several pages
   here were once written from intent rather than from the source.
 - Commits follow **Conventional Commits**.
-- Only commit or push when asked.
+- **Write short commit messages.** One line saying what changed. Add a body
+  only when the reason is not obvious, and keep it to a sentence or two.
+- **No `Co-Authored-By` trailers** and no tool attribution in commit messages.
+- **Never push unless asked.** Committing finished work is fine; pushing is a
+  separate decision that belongs to the user.
