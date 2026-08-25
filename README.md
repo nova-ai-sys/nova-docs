@@ -34,53 +34,6 @@ content/
 The number on each folder sets the order its category appears in the sidebar,
 so adding a category is a folder name — not a code change.
 
-## Writing a page
-
-Every file opens with frontmatter. All six fields are required:
-
-```markdown
----
-title: Scheduled Tasks
-slug: scheduler
-category: Features
-order: 3
-icon: Clock
-summary: Cron-style automations that run the agent on a schedule.
----
-
-Body starts here. No `# Heading` — the title above becomes the page heading.
-```
-
-| Field | What it does |
-|-------|-------------|
-| `title` | The page heading and its sidebar label |
-| `slug` | The URL (`/docs/<slug>`). Must match the filename |
-| `category` | The sidebar group |
-| `order` | Position within the category |
-| `icon` | A [lucide](https://lucide.dev) icon name |
-| `summary` | One sentence, shown under the title |
-
-Two rules the renderer depends on:
-
-- **Link between pages as `/docs/<slug>`**, not as a filename. Those links stay
-  inside the site.
-- ` ```mermaid ` fences render as diagrams.
-
-## Building the bundle
-
-```bash
-python scripts/build_docs_bundle.py --check   # validate, write nothing
-python scripts/build_docs_bundle.py           # write dist/docs-bundle.json
-```
-
-No dependencies beyond the standard library. `--check` runs on every pull
-request, so a broken page fails here rather than vanishing from the sidebar of
-every site that renders it.
-
-On a push to `main` the bundle is published to GitHub Pages and the sites fetch
-it from there. Both also ship the last bundle they built, so a reader with no
-network still gets the documentation.
-
 ## The rest of NOVA
 
 | Repository | What it is |
@@ -96,5 +49,5 @@ MIT
 ---
 
 <div align="center">
-  Made with ❤️ by <a href="https://robyn.es">ROBYN</a>
+  <a href="https://robyn.es">ROBYN</a> © 2026 — built, not decorated
 </div>
