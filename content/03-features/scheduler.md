@@ -120,10 +120,13 @@ and what came out. Newest first.
 
 ## Things to know
 
-- **NOVA has to be running.** An automation only runs while NOVA is up. A run
-  whose time passed while NOVA was off is not made up afterwards; the
-  automation simply waits for its next time. "Every so often" schedules start
-  counting again from the moment NOVA starts.
+- **NOVA has to be running.** An automation only runs while NOVA is up.
+  - If the computer was **asleep** when a run came due, NOVA runs it once when
+    the computer wakes, as long as it is no more than 12 hours late. Several
+    missed runs of the same automation count as one.
+  - If NOVA itself was **stopped**, a run whose time passed is not made up
+    afterwards; the automation waits for its next time. "Every so often"
+    schedules start counting again from the moment NOVA starts.
 - **Times are in your time zone.** By default that is the time zone of the
   computer NOVA runs on.
 - **Short months are handled.** "The 31st" means the last day of every month.
