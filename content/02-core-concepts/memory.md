@@ -27,7 +27,6 @@ NOVA's memory has three moving parts:
    note about it and saves anything new it learnt.
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart TD
     MSG["You send a message"] --> ON["Always in mind<br/>instructions.md + profile.md"]
     MSG --> REC["Recalled<br/>the notes that best match the message"]
@@ -38,11 +37,6 @@ flowchart TD
     WRITE --> BRAIN[("The brain<br/>Markdown notes")]
     BRAIN --> ON
     BRAIN --> REC
-
-    classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
-    classDef store fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class MSG,ON,REC,LLM,WRITE node;
-    class BRAIN,QUIET store;
 ```
 
 ## 1. Always in mind

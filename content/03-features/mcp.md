@@ -123,16 +123,10 @@ There is one definition per capability: the MCP server registers it for
 external clients, the bridge binds it for the local agent.
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart LR
     T["nova_mcp/servers/google.py<br/>TOOLS — one definition per capability"]
     T -- "@mcp.tool()" --> EXT["External MCP clients<br/>Claude Desktop, IDEs (stdio / SSE)"]
     T -- "nova_mcp.builtin" --> AG["LangChain tools bound<br/>into NOVA's own graph, in-process"]
-
-    classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
-    classDef leaf fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class T node;
-    class EXT,AG leaf;
 ```
 
 Only services the user is **signed into** contribute tools. This is a hard

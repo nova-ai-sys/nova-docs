@@ -13,7 +13,6 @@ going in circles, and how to plug in an agent that lives somewhere else.
 ## The graph
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart TD
     START(["START"]) --> P["planner<br/>request → task DAG"]
     P -- "plan" --> E["executor<br/>runs the DAG in dependency waves"]
@@ -24,11 +23,6 @@ flowchart TD
     E -- "all settled" --> A
     A --> FIN(["END"])
     F --> FIN
-
-    classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
-    classDef edge fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class P,E,R,A,F node;
-    class START,FIN edge;
 ```
 
 The **fallback** branch matters as much as the orchestrated one. Splitting

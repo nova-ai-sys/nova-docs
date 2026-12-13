@@ -24,7 +24,6 @@ graph described in this document, which is the path most turns take. See
 ## Message Flow
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart TD
     subgraph browser["Browser — React 19"]
         U["User types a message"]
@@ -54,11 +53,6 @@ flowchart TD
     BUF --> RENDER
     MERGE --> BG
     SINGLE --> BG
-
-    classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
-    classDef store fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class U,RENDER,SSE,STATE,BG,PLAN,WORK,MERGE,SINGLE node;
-    class BUF store;
 ```
 
 Both the SSE event buffer and the LLM token callback reach the graph through
@@ -172,7 +166,6 @@ the user may read and edit them at any moment, in Obsidian or any editor.
 the map of the code.
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart TD
     EDIT["Obsidian or any editor"] --> VAULT
     WRITER["writer<br/>a quiet chat becomes notes"] --> VAULT
@@ -184,11 +177,6 @@ flowchart TD
     INDEX --> REC["recall: relevant chunks<br/>global + current project"]
     ON --> PROMPT["System prompt of the turn"]
     REC --> PROMPT
-
-    classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
-    classDef store fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class EDIT,WRITER,DOCS,REVIEW,WATCH,ON,REC,PROMPT node;
-    class VAULT,INDEX store;
 ```
 
 ### Reading and writing notes
