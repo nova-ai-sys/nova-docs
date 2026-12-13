@@ -104,12 +104,13 @@ Maximum file size: 50 MB.
 
 ### Chunking
 
-Uses `RecursiveCharacterTextSplitter` with:
+Uses `RecursiveCharacterTextSplitter` with `chunk_size=1000` and
+`chunk_overlap=200`. PDFs are split **page by page**, so every chunk knows its
+page and answers can cite it.
 
-- `chunk_size=1000`
-- `chunk_overlap=200`
-
-Metadata is preserved per chunk: `source`, `doc_id`, `chunk_index`.
+Metadata stored per chunk: `document_id`, `document_name`, `chunk_index`,
+`file_type`, and `page` for PDFs (documents uploaded before page tracking have
+no page and are cited by chunk).
 
 ### Document Tracking
 
@@ -124,36 +125,48 @@ The `documents` table in `nova_memory.db` tracks each uploaded document:
 | `chunk_count` | Number of chunks created |
 | `status` | One of: pending, processing, ready, error |
 
+### Hybrid search
+
+Every search runs two retrievers and merges them:
+
+- **Embeddings** (`nomic-embed-text` in ChromaDB) find passages that *mean*
+  the same as the question.
+- **Keywords** (BM25, in memory, rebuilt when the collection changes) find
+  passages with the exact *words* — an invoice number, a surname, a product
+  code — which embeddings are poor at.
+
+The two rankings are merged with reciprocal rank fusion, which needs no
+calibration between their very different scores. Text is lower-cased,
+accent-folded and stripped of common English and Spanish words before
+keyword matching, so "política" matches "politica".
+
 ### Retrieval
 
 Retrieval happens two ways:
 
 1. **Automatic injection (retrieve-then-read)** — On every user turn, the agent
-   (`agent/nodes.py`) runs a similarity search against the knowledge base using
-   the user's message and injects the most relevant excerpts into the system
-   prompt, right after the memory context. This does **not** depend on the LLM
-   deciding to call a tool, so even small local models "see" the user's
-   documents. Chunks farther than `RAG_CONTEXT_MAX_DISTANCE` (cosine distance)
-   are treated as irrelevant and skipped; up to `RAG_CONTEXT_CHUNKS` are
-   injected. When the base is empty, nothing is injected.
-2. **`rag_search` tool** — The agent can also explicitly query the knowledge
-   base for follow-up searches. Returns the top matching chunks with source
-   information (document name, chunk index).
+   (`agent/nodes.py`) runs a hybrid search with the user's message and injects
+   the most relevant excerpts into the system prompt, right after the memory
+   context. This does **not** depend on the model deciding to call a tool, so
+   even small local models "see" the user's documents. Because it happens
+   unasked, both sides are held to a bar: embedding hits farther than
+   `RAG_CONTEXT_MAX_DISTANCE` are skipped, and keyword hits must contain more
+   than half of the question's meaningful words. Up to `RAG_CONTEXT_CHUNKS`
+   are injected; when nothing clears the bar, nothing is injected.
+2. **`rag_search` tool** — For explicit and follow-up searches. Returns
+   numbered excerpts (`[1] report.pdf, p. 4`) and asks the model to cite each
+   fact by number and to say so when the excerpts do not hold the answer.
 
 ### Configuration
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `RAG_CONTEXT_CHUNKS` | Max excerpts auto-injected per turn | `4` |
-| `RAG_CONTEXT_MAX_DISTANCE` | Max cosine distance (0–2) to count as relevant | `0.6` |
+| `RAG_CONTEXT_MAX_DISTANCE` | Max cosine distance (0–2) for an embedding hit to count | `0.6` |
 
 > The default `0.6` is calibrated for `nomic-embed-text`: on-topic questions
 > typically score ~0.4–0.55 while unrelated ones score ~0.6+. Lower it for
 > stricter matching, raise it toward recall if relevant documents are missed.
-
-### Configuration
-
-Chunk size and overlap can be configured via environment variables. The defaults (1000/200) work well for most use cases.
 
 ---
 

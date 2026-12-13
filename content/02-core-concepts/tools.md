@@ -99,7 +99,7 @@ File: `tools/web_search.py`
 
 ### `execute_python`
 
-Executes Python code in a sandboxed subprocess. Supports math, data processing, and algorithms. Blocked operations: file system access, network calls, system calls.
+Executes Python code in an isolated sandbox: no network, and read-only access to the workspace folder only. numpy, pandas, matplotlib, scipy and openpyxl are available. See [Code Execution](/docs/code-execution).
 
 **Examples:**
 - _"Calculate the fibonacci sequence up to 100"_

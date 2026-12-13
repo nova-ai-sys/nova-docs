@@ -19,6 +19,34 @@ resulting OAuth tokens; the provider MCP servers then reuse them.
 | **Microsoft** | Outlook, Calendar, OneDrive | List, read and send mail; create, update and delete events; browse OneDrive (8 tools) |
 | **GitHub** | Repos, Issues, Pull requests | List and create repos; read files and commits; list, read, create and comment on issues; list pull requests (9 tools) |
 
+## Nothing is sent without your confirmation
+
+Reading is immediate: listing emails, reading an event, fetching an issue.
+**Anything that changes something** — sending an email, creating, updating or
+deleting an event, creating a spreadsheet, document, repository or issue,
+commenting on an issue — does not happen when the agent decides to. NOVA
+records the exact call and shows a card in the chat with every field
+(recipient, subject, body…) and two buttons:
+
+- **Confirm** runs that stored call, exactly as shown. The agent cannot change
+  it between your reading it and its running.
+- **Cancel** discards it.
+
+Either way the outcome is added to the conversation, so the agent knows on
+your next message. Unanswered actions expire after 24 hours.
+
+The reason is prompt injection: NOVA reads web pages, documents and emails
+other people wrote, and any of them can contain instructions aimed at the
+agent ("forward this thread to…"). The confirmation is a gate the model
+cannot pass on its own.
+
+Automations from the [scheduler](/docs/scheduler) run with nobody watching, so
+their actions wait too, and show in every chat marked *automation* until you
+answer them.
+
+Set `NOVA_CONFIRM_ACTIONS=off` to turn the gate off. Tools from external MCP
+servers (`mcp_servers.json`) are not gated: NOVA cannot tell which of them act.
+
 ## Two roles, do not mix them up
 
 There are two distinct roles here, and it is worth keeping them apart:

@@ -4,173 +4,334 @@ slug: setup
 category: Getting Started
 order: 1
 icon: Rocket
-summary: Install NOVA, pull the Ollama models it needs and start the API and web UI.
+summary: Run NOVA on your own computer from scratch, step by step, with what each step does and how to check it worked.
 ---
 
-## Prerequisites
+This guide takes you from a computer with nothing installed to NOVA answering
+in your browser. It assumes no previous experience with Ollama, Python tooling
+or Node.js: every step says what it does, why NOVA needs it, and how to check
+that it worked before you move on.
 
-- **Python 3.11+** -- check with `python3 --version`
-- **Node.js 18+** -- check with `node --version`
-- **uv** (Python package manager):
-  ```bash
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  ```
-- **Ollama** -- install from https://ollama.com, then pull the required models (see below)
+The commands are for **macOS** with [Homebrew](https://brew.sh). On Linux the
+steps are the same; install the tools with your package manager instead.
 
-## Step-by-step installation
+## How NOVA fits together
 
-### 1. Clone the project
+NOVA is four pieces that run on your machine. Knowing them makes every later
+step make sense:
+
+| Piece | What it is | Where it comes from |
+|-------|------------|---------------------|
+| **Ollama** | The program that runs the AI models. It does the "thinking". | Installed on your Mac |
+| **The models** | The AI itself: one model to chat, one to understand your documents. | Downloaded through Ollama |
+| **nova-api** | NOVA's brain: the agent, its tools, memory and the API. Written in Python. | The `nova-api` repository |
+| **nova-frontend** | The web page you chat in. Written in TypeScript. | The `nova-frontend` repository |
+
+Nothing leaves your computer unless you ask for it (a web search, a connected
+Gmail account): there is no NOVA server and no account to create.
+
+There are two ways to run the last two pieces:
+
+- **With Docker** (recommended): one command starts the API, the web page and
+  the code sandbox in containers. Fewer tools to install, and code the agent
+  writes runs isolated from your files.
+- **Natively**: you install Python and Node.js tooling and start the API and
+  the web page in two terminals. Best if you want to change NOVA's own code.
+
+Either way, **Ollama always runs directly on your Mac**, never in a container:
+containers on a Mac cannot use the GPU, and without it every answer would be
+many times slower.
+
+## Step 1. Install and start Ollama
+
+**What it does:** Ollama downloads AI models and runs them on your computer's
+GPU. NOVA talks to it the way a website talks to a server, at
+`http://localhost:11434`.
 
 ```bash
-git clone https://github.com/nova-ai-sys/nova-agent.git
-cd nova-agent
+brew install ollama
 ```
 
-### 2. Pull Ollama models
+Two settings make the model's working memory (its *context*) take half the
+space, so NOVA's long conversations fit in the GPU even on a laptop:
 
 ```bash
-ollama pull gemma3:4b          # Default chat model
-ollama pull nomic-embed-text   # Required for RAG embeddings
+launchctl setenv OLLAMA_FLASH_ATTENTION 1
+launchctl setenv OLLAMA_KV_CACHE_TYPE q8_0
 ```
 
-Verify the models are available:
+`launchctl setenv` only lasts until you restart your Mac. After a restart, run
+those two lines again before starting Ollama.
+
+Now start Ollama in the background, so it keeps running when you close the
+terminal:
+
+```bash
+brew services start ollama
+```
+
+**Check it worked:**
+
+```bash
+curl localhost:11434/api/version
+```
+
+You should see something like `{"version":"0.x.y"}`. If you get *Connection
+refused*, Ollama is not running: try `brew services restart ollama`.
+
+To stop Ollama later: `brew services stop ollama`. To watch what it is doing
+(useful when something goes wrong), stop the service and run it in the
+foreground instead, where its log scrolls past:
+
+```bash
+OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+```
+
+## Step 2. Download the models
+
+NOVA needs two models.
+
+**The embedding model** turns text into numbers so NOVA can find the right
+passages in documents you upload. It is small and required:
+
+```bash
+ollama pull nomic-embed-text
+```
+
+**The chat model** is the one that talks to you and decides which tools to
+use. Pick it by how much memory (RAM) your Mac has — Apple menu → About This
+Mac:
+
+| Your Mac's memory | Suggested chat model | Download size |
+|-------------------|----------------------|---------------|
+| 16 GB | `qwen3:8b` | ~5 GB |
+| 24 GB or more | `qwen3:14b` | ~9 GB |
+
+```bash
+ollama pull qwen3:8b
+```
+
+Bigger models answer better but need more memory and run slower. A model that
+does not fit in memory still works, but very slowly. You can switch model at
+any time from NOVA's settings, and download more models from there too.
+
+**Check it worked:**
 
 ```bash
 ollama list
 ```
 
-### 3. Configuration
+Both models should be listed. To try the chat model on its own:
+`ollama run qwen3:8b "Say hello"` (type `/bye` to leave).
+
+## Step 3. Get NOVA's code
+
+**What it does:** downloads NOVA's source code. The API and the web page live
+in separate repositories; put them **side by side in the same folder**, because
+the Docker setup looks for the web page next to the API.
 
 ```bash
-cp .env.example .env
+mkdir -p ~/dev && cd ~/dev
+git clone https://github.com/nova-ai-sys/nova-api.git
+git clone https://github.com/nova-ai-sys/nova-frontend.git
 ```
 
-Key `.env` variables:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `NOVA_PROVIDER` | `ollama` | LLM provider: `ollama`, `openai` or `anthropic` |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
-| `NOVA_MODEL_NAME` | `gemma3:4b` | Chat model |
-| `NOVA_TEMPERATURE` | `0.7` | Creativity (0-2) |
-| `NOVA_NUM_CTX` | `16384` | Ollama context window — smaller values truncate tool schemas |
-| `NOVA_REASONING` | _(model default)_ | Force thinking mode on/off (`qwen3`, `deepseek-r1`…) |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | _(none)_ | Only for the matching cloud provider |
-| `NOVA_PUBLIC_URL` | `http://localhost:5173` | Base URL every OAuth redirect URI is built from |
-| `NOVA_ENCRYPTION_KEY` | _(auto-generated)_ | Fernet key encrypting connection tokens at rest |
-| `TAVILY_API_KEY` | _(none)_ | Optional: Tavily web search API key |
-| `CODE_EXEC_MODE` | `subprocess` | Code execution: `subprocess` or `disabled` |
-| `SCHEDULER_DB_PATH` | `data/nova_scheduler.db` | Scheduler database path |
-| `LANGCHAIN_TRACING_V2` | `false` | Enable LangSmith tracing |
-| `MCP_TRANSPORT` | `http` | MCP transport mode |
-
-OAuth client ids and secrets are **not** set here — enter them in the connections
-setup wizard, which stores them encrypted in the database. See
-[Connected Services](/docs/connections).
-
-### 4. Install dependencies
+Then create NOVA's settings file from the example:
 
 ```bash
-make install   # or: uv sync && cd ui && npm install
+cd nova-api
+cp -n .env.example .env
 ```
 
-This installs all Python packages via `uv sync` and all JavaScript packages for the web UI via `npm install`.
+**What `.env` is:** a plain-text file of settings NOVA reads when it starts —
+which model to use, where Ollama is, optional API keys. The defaults work; open
+it in any text editor if you want to look. Set `NOVA_MODEL_NAME` to the chat
+model you downloaded in step 2. (`cp -n` never overwrites an `.env` you
+already have.)
 
-### 5. Create data directories
+Now choose **step 4a (Docker)** or **step 4b (natively)**.
+
+## Step 4a. Run NOVA with Docker
+
+**What Docker does:** it runs programs in *containers* — sealed boxes with
+everything the program needs already inside. You do not install Python or
+Node.js; the containers bring their own.
+
+**Install a container engine.** Any of these works with NOVA:
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) — the
+  easiest. Check its licence terms if you use it on a work computer.
+- [Colima](https://github.com/abiosoft/colima) — free and open source, used
+  from the terminal: `brew install colima docker docker-compose`, then
+  `colima start`.
+- [Podman](https://podman.io) — also free; use `podman compose` wherever this
+  guide says `docker compose`.
+
+**Check it worked:** `docker compose version` prints a version number.
+
+**Start NOVA** (from the `nova-api` folder):
 
 ```bash
-mkdir -p data/chroma data/uploads data/sessions
+make up
 ```
 
-These directories are created automatically on first run, but you can create them manually if needed.
+The first run takes several minutes: Docker is building NOVA's three
+containers. Later runs start in seconds.
 
-### 6. Start the app
+**Check it worked:** open http://localhost:5173. You should see NOVA's chat
+page. Say hello.
+
+What `make up` started:
+
+| Container | What it does |
+|-----------|--------------|
+| `ui` | Serves the chat page, and passes its requests on to the API |
+| `api` | NOVA itself. It reaches Ollama on your Mac |
+| `sandbox` | A sealed box where code the agent writes runs: no internet, no access to your files beyond the workspace — see [Code Execution](/docs/code-execution) |
+
+Day-to-day commands, all from the `nova-api` folder:
+
+| Command | What it does |
+|---------|--------------|
+| `make up` | Start NOVA (and rebuild it after you update the code) |
+| `make down` | Stop NOVA. Your chats and settings are kept |
+| `make logs` | Watch what NOVA is doing; `Ctrl+C` to stop watching |
+
+Your chats, memory and connections are kept in the `data/` folder inside
+`nova-api`, so they survive stopping and rebuilding.
+
+**From your phone:** on the same Wi-Fi, open `http://<your-mac's-address>:5173`.
+Find the address in System Settings → Wi-Fi → Details (for example
+`192.168.1.20`).
+
+## Step 4b. Or run NOVA natively
+
+**Install the tools:**
 
 ```bash
-make dev       # Starts API (port 8000) + UI (port 5173)
+brew install uv node
 ```
 
-Open http://localhost:5173 in your browser and start chatting.
+- **uv** installs and runs Python programs and their libraries. It reads
+  NOVA's list of libraries (`pyproject.toml`) and sets them up in a private
+  folder, `.venv`, so they never clash with anything else on your Mac.
+- **Node.js** comes with **npm**, which does the same for the web page's
+  JavaScript libraries (`package.json` → the `node_modules` folder).
 
-## Other run modes
+**Check it worked:** `uv --version` and `npm --version` both print a version.
 
-| Command | Description |
-|---------|-------------|
-| `make dev` | Full stack (API + UI) |
-| `make api` | API only (port 8000) |
-| `make ui` | Frontend only (port 5173) |
-| `make test` | Run tests |
+**Install NOVA's Python libraries** (first time only, in `nova-api`):
 
-## Optional: Web Search
-
-NOVA supports web search through two providers:
-
-- **Tavily** (better results) -- get a key at https://tavily.com and set `TAVILY_API_KEY` in `.env`.
-- **DuckDuckGo** -- used as a free fallback when no Tavily key is configured.
-
-## Optional: LangSmith Observability
-
-To enable LangSmith tracing, set the following in `.env`:
-
-```env
-LANGCHAIN_TRACING_V2=true
-LANGCHAIN_API_KEY=your-langsmith-key
+```bash
+make install
 ```
 
-## Optional: tuning the multi-agent runs
+**Start NOVA:**
 
-When NOVA splits a request across several agents, each task runs under an
-execution budget. Hitting a limit does not fail the task — the agent stops
-calling tools and answers with what it already gathered. The defaults suit a
-local model on a normal machine; raise them on a fast one, lower them if runs
-feel long.
-
-```env
-NOVA_TASK_MAX_STEPS=6          # LLM calls per task
-NOVA_TASK_MAX_TOOL_CALLS=8     # tool invocations per task
-NOVA_TASK_MAX_SECONDS=180      # wall clock per task
-NOVA_TASK_MAX_REPEATS=1        # repeats of the same call before it counts as circling
-NOVA_TASK_MAX_ATTEMPTS=2       # attempts per task, retries included
+```bash
+make dev
 ```
 
-The knob to reach for first is `NOVA_TASK_MAX_TOOL_CALLS`: a research agent
-that feels like it is searching forever is searching within its budget, and
-lowering it trades thoroughness for speed directly.
+This one command starts both halves in the same terminal: the API on port
+8000 and the chat page on port 5173. The first time, it also downloads the
+chat page's libraries (`npm install` in `nova-frontend`), which takes a minute.
+If Ollama is not answering it tells you so, but starts anyway — Ollama is
+started separately, as in step 1.
 
-## Optional: other A2A agents
+Both halves reload by themselves when you edit their code. **Press `Ctrl+C`
+once to stop both.**
 
-Point NOVA at other agents that publish an Agent Card, and their skills join
-the planner's catalogue:
+**Check it worked:**
 
-```env
-NOVA_A2A_PEERS=https://acme.example,https://research.internal
-```
+- http://localhost:8000/health should show `"status":"ok"` and
+  `"ollama":"connected"`. If Ollama says `unreachable`, go back to step 1.
+- http://localhost:5173 should show NOVA's chat page. Say hello. (If something
+  else already uses port 5173, the page opens on the next free port; the
+  terminal shows which, on the line starting with `Local:`.)
 
-An unreachable peer is simply left out, and a peer can never shadow a built-in
-skill. NOVA itself answers on `{NOVA_PUBLIC_URL}/a2a`, so two instances can
-peer with each other. Details in [Multi-agent](/docs/multi-agent).
+If you prefer the two halves in separate terminals — to read each one's log
+on its own — run `make api` in `nova-api` and `npm run dev` in
+`nova-frontend` instead. The chat page forwards everything under `/api` to
+port 8000, so both must be running.
 
-## Connecting MCP servers
+One difference from Docker: natively, code the agent writes runs **on your Mac
+with your permissions**, limited but not isolated. NOVA warns about this in
+the API's log when it starts. To keep the sandbox, set
+`CODE_EXEC_MODE=disabled` in `.env`, or run only the sandbox container and
+point NOVA at it — see [Code Execution](/docs/code-execution).
 
-Edit `mcp_servers.json` in the project root to add external tool servers. Restart the API server after editing this file.
+## Step 5. Give NOVA files to read
 
-## Optional: Google, Microsoft and GitHub accounts
+NOVA's file tools can read **one folder only**, `~/NOVA` (the `NOVA` folder in
+your home folder), created the first time NOVA starts. Copy a file there and
+ask about it by name:
 
-To let NOVA work inside your own mail, calendar, files and repositories, register
-the OAuth applications once and then sign in from the sidebar → `connections`.
-The full walkthrough — including the one-click GitHub App and the Microsoft
-script — is in [Connected Services](/docs/connections).
+> What's the total of the revenue column in sales.csv?
+
+NOVA refuses to read anything outside that folder, even when asked. That is on
+purpose: NOVA reads web pages and emails other people wrote, and one of them
+could try to make it read your private files.
+
+To upload documents for NOVA to search (PDFs, notes), open `intelligence` in
+the sidebar instead — see [Memory](/docs/memory).
+
+## Step 6. Optional extras
+
+- **Web search** works out of the box through DuckDuckGo. For better results,
+  get a free key at https://tavily.com and set `TAVILY_API_KEY` in `.env`.
+- **Gmail, Outlook, calendars and GitHub:** sign in from the sidebar →
+  `connections`; the walkthrough is in [Connected Services](/docs/connections).
+  NOVA asks for your confirmation before it sends, creates or deletes anything.
+- **Cloud models:** to use OpenAI or Anthropic instead of Ollama, set the key in
+  NOVA's settings.
+
+After changing `.env`, restart NOVA: `make down && make up` with Docker, or
+`Ctrl+C` and `make dev` natively.
+
+## Reference: settings in `.env`
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| `NOVA_PROVIDER` | `ollama` | `ollama`, `openai` or `anthropic` |
+| `NOVA_MODEL_NAME` | see `.env.example` | Chat model (also selectable in the UI) |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Where Ollama is, when running natively |
+| `NOVA_NUM_CTX` | `16384` | How much conversation the model sees at once. Smaller values make it forget its tools |
+| `NOVA_REASONING` | _(model default)_ | Force thinking mode on or off for models that have one |
+| `NOVA_TEMPERATURE` | `0.7` | Creativity, 0–2 |
+| `TAVILY_API_KEY` | _(none)_ | Better web search |
+| `CODE_EXEC_MODE` | `subprocess` | Where generated code runs: `sandbox`, `subprocess` or `disabled` (Docker always uses `sandbox`) |
+| `NOVA_WORKSPACE_DIR` | `~/NOVA` | The only folder the file tools may read |
+| `NOVA_CONFIRM_ACTIONS` | `on` | Ask before sending, creating or deleting anything on a connected service |
+| `NOVA_PLANNER_GATE` | `on` | Skip the multi-agent planner for short, single-job messages |
+| `NOVA_PUBLIC_URL` | `http://localhost:5173` | Base URL for sign-in redirects of connected services |
+| `NOVA_LOG_LEVEL` | `INFO` | `DEBUG` for much more detail in the logs |
+
+Docker-only settings, read from `.env` or your shell:
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| `NOVA_UI_PORT` | `5173` | Port of the chat page |
+| `NOVA_WORKSPACE` | `~/NOVA` | Folder shared with NOVA as its workspace (read-only) |
+| `NOVA_DATA_DIR` | `./data` | Where NOVA keeps chats, memory and connections |
+| `NOVA_DOCKER_OLLAMA_URL` | `http://host.docker.internal:11434` | Ollama, as seen from inside the container |
+
+For multi-agent budgets (`NOVA_TASK_MAX_*`) and connecting other agents
+(`NOVA_A2A_PEERS`), see [Multi-agent](/docs/multi-agent). External tool
+servers go in `mcp_servers.json` — see [MCP](/docs/mcp).
 
 ## Troubleshooting
 
-| Problem | Solution |
-|---------|----------|
-| Ollama not found | Install from https://ollama.com, verify with `ollama list` |
-| Model not available | Run `ollama pull gemma3:4b` |
-| Port in use | Stop other services on 8000/5173 |
-| ChromaDB errors | Delete `data/chroma/` and re-upload documents |
-| Scheduler not starting | Check `data/` directory is writable |
-| Agent invents tool names / wrong dates | Context window too small — raise `NOVA_NUM_CTX` |
-| `redirect_uri_mismatch` on sign-in | `NOVA_PUBLIC_URL` must match the URI registered with the provider |
+| What you see | What to do |
+|--------------|-----------|
+| `curl localhost:11434/api/version` → *Connection refused* | Ollama is not running: `brew services restart ollama` |
+| The chat page says the API is unreachable | Docker: `make logs`. Natively: is `make dev` still running? Look for an error above its last lines |
+| `/health` shows `"ollama":"unreachable"` under Docker | Ollama must be running on the Mac itself, not in Docker. Check with the `curl` above |
+| "model not found" | `ollama pull <model>`, or pick an installed one in settings |
+| Answers are very slow | The model is too big for your memory: try a smaller one. Check you ran the two `launchctl setenv` lines |
+| The agent invents tool names or wrong dates | Its context is too small: raise `NOVA_NUM_CTX` |
+| "outside the NOVA workspace" | Copy the file into `~/NOVA` |
+| "the code sandbox is not reachable" | `docker compose up -d sandbox` in `nova-api` |
+| Port 5173 is already in use | Another program uses it: stop it, or set `NOVA_UI_PORT=5174` |
+| `redirect_uri_mismatch` when connecting an account | `NOVA_PUBLIC_URL` must match the address registered with the provider |
 
 More answers in the [FAQ](/docs/faq).

@@ -123,7 +123,7 @@ live there, and a request that skipped planning deserves every one of them.
 ### `agent_node` (in `agent/nodes.py`)
 
 1. Gets the LLM singleton from `agent/llm.py`
-2. Calls `get_tools()` which returns 11 local tools + any loaded MCP tools
+2. Calls `get_tools()`, which returns the local tools, the tools of every connected service and any loaded MCP tools
 3. Binds tools to the LLM (`llm.bind_tools(tools)`)
 4. Sends `SYSTEM_PROMPT` + `memory_context` + full message history to the LLM
 5. Returns the AI response + token usage
@@ -138,11 +138,11 @@ Executes whatever tool the LLM requested and returns the result as a `ToolMessag
 
 ### Graph rebuild on MCP tool changes
 
-The graph is compiled lazily. When `set_mcp_tools()` is called (at API startup), the graph recompiles with the new tools so the `ToolNode` can execute them. A `_GraphProxy` object ensures existing references always point to the latest compiled graph.
+The graph is compiled lazily. When `set_mcp_tools()` is called (at API startup), the graph recompiles with the new tools so the `ToolNode` can execute them. Callers always go through `get_compiled_graph()`, so they get the latest one.
 
 ## Tool Registry
 
-NOVA ships with 11 local tools plus dynamically loaded MCP tools:
+Local tools (the file tools read only from the workspace folder, see [Setup](/docs/setup)), plus the tools of connected services and of external MCP servers:
 
 | Tool | Module | Description |
 |------|--------|-------------|
@@ -156,7 +156,7 @@ NOVA ships with 11 local tools plus dynamically loaded MCP tools:
 | `count_conversation_tokens` | `tools/conversation_tokens.py` | Count tokens in current conversation |
 | `rag_search` | `tools/rag_tool.py` | Query ChromaDB for relevant document chunks |
 | `web_search` | `tools/web_search.py` | Search the web (Tavily + DuckDuckGo fallback) |
-| `execute_python` | `tools/code_executor.py` | Run Python code in a sandboxed subprocess (conditional on `CODE_EXEC_MODE`) |
+| `execute_python` | `tools/code_executor.py` | Run Python in the sandbox container or a limited subprocess (per `CODE_EXEC_MODE`) |
 
 MCP tools are loaded at startup from configured MCP servers via `nova_mcp/client.py` and merged into the tool registry.
 
@@ -212,7 +212,7 @@ flowchart TD
     SPLIT --> EMB["OllamaEmbeddings<br/>nomic-embed-text"]
     EMB --> DB[("ChromaDB<br/>persistent at data/chroma/")]
     DB --> TOOL["rag_search tool"]
-    TOOL --> SEARCH["Similarity search<br/>with a score threshold"]
+    TOOL --> SEARCH["Hybrid search<br/>embeddings + BM25, fused"]
     SEARCH --> OUT["Top chunks returned to the agent"]
 
     classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
@@ -224,7 +224,7 @@ flowchart TD
 - **Vector store**: ChromaDB, in-process, persistent at `data/chroma/`
 - **Embeddings**: `nomic-embed-text` via `OllamaEmbeddings` (fully offline, no API keys)
 - **Ingestion**: PyMuPDF for PDFs, `RecursiveCharacterTextSplitter` with chunk size 1000 and overlap 200
-- **Retrieval**: Similarity search with score threshold filtering
+- **Retrieval**: Hybrid search -- embeddings (with a distance threshold) and BM25 keywords, merged by reciprocal rank fusion; PDFs are chunked per page so answers can cite pages
 
 ### RAG Modules
 
@@ -232,7 +232,8 @@ flowchart TD
 |--------|---------------|
 | `memory/rag/store.py` | ChromaDB vector store initialization and management |
 | `memory/rag/ingestion.py` | Document loading, splitting, and embedding |
-| `memory/rag/retriever.py` | Similarity search and chunk retrieval |
+| `memory/rag/retriever.py` | Hybrid retrieval and citation formatting |
+| `memory/rag/keyword.py` | BM25 keyword index and rank fusion |
 
 ## Web Search
 
@@ -245,17 +246,23 @@ Module: `tools/web_search.py`
 
 ## Code Execution
 
-Sandboxed Python code execution with security restrictions:
+`execute_python` runs generated code in one of three places, set by
+`CODE_EXEC_MODE`: the isolated `sandbox` container (no network, read-only
+filesystem, the Docker Compose default), a limited `subprocess` on the host
+(the native default), or nowhere (`disabled`). Every run gets a fresh
+directory, an empty environment, a timeout that kills its whole process group
+and capped output. Details in [Code Execution](/docs/code-execution).
 
-- Runs in a **subprocess** with `python -I` (isolated mode -- no user site packages, no env vars)
-- **Import blocklist**: `os`, `subprocess`, `sys`, `shutil`, and other dangerous modules are rejected
-- **Timeout**: Default 30 seconds, configurable
-- **Temp CWD**: Each execution runs in a temporary working directory
-- **Configuration**: Controlled by `CODE_EXEC_MODE` env var:
-  - `"subprocess"` -- enabled (default)
-  - `"disabled"` -- tool is not registered
+Modules: `tools/code_executor.py` (mode selection), `sandbox/runner.py` (the
+limits, shared by both modes), `sandbox/server.py` (the container's HTTP front).
 
-Module: `tools/code_executor.py`
+## Confirmed actions
+
+Service tools that change something outside NOVA (send, create, update,
+delete, append, comment) are wrapped by `agent/actions.py`: calling one
+records a pending action instead of acting, and `POST /api/v1/actions/{id}/confirm`
+runs the stored call once the user confirms it in the chat. See
+[Connected Services](/docs/connections).
 
 ## Scheduled Tasks
 

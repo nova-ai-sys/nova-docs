@@ -83,17 +83,15 @@ This document covers all major capabilities of the NOVA agent, how they work, an
 
 ## 5. Code Execution
 
-**What it does:** The agent can write and execute Python code to perform calculations, data transformations, file operations, and other programmatic tasks.
+**What it does:** The agent can write and execute Python code to perform calculations, analyse data from files in your workspace, and other programmatic tasks.
 
-**How it works:** When the agent decides to run code, it writes a Python script and executes it in a sandboxed subprocess. The subprocess has restricted imports (no `os`, `sys`, `subprocess`, etc.) and a configurable timeout to prevent runaway execution. Standard output and errors are captured and returned to the agent.
+**How it works:** When the agent decides to run code, it writes a Python script and runs it in the sandbox container: no network, a read-only filesystem, and a time limit. Standard output and errors are captured and returned to the agent, which fixes and re-runs failing code on its own.
 
 **How to use it:**
 - Ask the agent to perform any computation or data task. It will write and run code as needed.
 - Results (stdout, stderr, return values) are included in the agent's response.
 
-**Configuration:**
-- Execution timeout: configurable (default varies by deployment).
-- Import restrictions: defined in the code execution tool module.
+**Configuration:** `CODE_EXEC_MODE` and `CODE_EXEC_TIMEOUT` (default 30 seconds). See [Code Execution](/docs/code-execution).
 
 ---
 
