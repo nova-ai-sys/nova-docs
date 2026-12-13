@@ -98,7 +98,7 @@ ChromaDB provides persistent storage out of the box, runs in-process with no sep
 
 ### APScheduler over Celery
 
-APScheduler is lightweight and async-native, backed by SQLite via SQLAlchemy. No external message broker (Redis, RabbitMQ) needed. Ideal for single-process deployments where the scheduler lives alongside the API.
+APScheduler is lightweight and async-native. NOVA keeps the tasks in its own SQLite table and re-adds them to the scheduler on every start. No external message broker (Redis, RabbitMQ) needed. Ideal for single-process deployments where the scheduler lives alongside the API.
 
 ### structlog over stdlib logging
 

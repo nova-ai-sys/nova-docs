@@ -593,171 +593,181 @@ Review {
 
 ## Scheduler
 
-### GET /api/v1/scheduler/tasks
+[Automations](/docs/scheduler): prompts that run on a schedule. Every endpoint
+that returns text for people accepts `?lang=en` or `?lang=es` for the wording
+of `human` and of failure reasons.
 
-List all scheduled tasks.
+```
+Schedule {
+  kind: "once"|"daily"|"weekly"|"monthly"|"interval",
+  time?: "HH:MM",          // daily, weekly, monthly — 24-hour
+  days?: number[],         // weekly — 0 = Monday … 6 = Sunday
+  day_of_month?: number,   // monthly — 1 to 31; 31 means the last day
+  every_minutes?: number,  // interval — at least 1
+  at?: string              // once — ISO date and time, in the future
+}
 
-**Response:**
-
-```json
-{
-  "tasks": [
-    {
-      "task_id": "task-001",
-      "name": "Daily Summary",
-      "prompt": "Summarize today's news",
-      "trigger_type": "cron",
-      "trigger_args": {"hour": 9, "minute": 0},
-      "enabled": true,
-      "created_at": "2024-01-15T10:00:00Z"
-    }
-  ]
+Task {
+  id, name, prompt, enabled,
+  schedule: Schedule|null,     // null: old trigger arguments a plain schedule cannot express
+  human: string,               // "Every Friday at 09:00"
+  timezone: string|null,       // IANA name; null means the machine's zone
+  next_run: string|null,       // ISO date-time; null when disabled or finished
+  next_run_at: string|null,    // same value, the name older clients read
+  last_run_at, created_at, updated_at,
+  trigger_type, trigger_args   // kept for older clients; informational when schedule is set
 }
 ```
 
----
+Fields that do not belong to a schedule's `kind` are dropped, so a form can
+send its whole state.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/v1/scheduler/tasks` | `{ "tasks": Task[], "count" }` |
+| `POST` | `/api/v1/scheduler/tasks` | Create a task. `201` with the `Task` |
+| `GET` | `/api/v1/scheduler/tasks/{task_id}` | One `Task` |
+| `PUT` | `/api/v1/scheduler/tasks/{task_id}` | Partial update. Fields left out or sent as `null` stay as they are |
+| `DELETE` | `/api/v1/scheduler/tasks/{task_id}` | Delete the task |
+| `GET` | `/api/v1/scheduler/tasks/{task_id}/logs` | The task's run history, newest first |
+| `GET` | `/api/v1/scheduler/templates` | The ready-made automations. Creates nothing |
+| `POST` | `/api/v1/scheduler/parse` | Read an automation out of a sentence. Creates nothing |
 
 ### POST /api/v1/scheduler/tasks
 
-Create a new scheduled task.
-
-**Request Body:**
-
 ```json
 {
-  "name": "Daily Summary",
-  "prompt": "Summarize the top 5 tech news stories today",
-  "trigger_type": "cron",
-  "trigger_args": {"hour": 9, "minute": 0},
+  "name": "Check the invoices",
+  "prompt": "Check the invoices",
+  "schedule": {"kind": "weekly", "time": "09:00", "days": [4]},
+  "timezone": "Europe/Madrid",
   "enabled": true
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `name` | string | Yes | Human-readable task name |
-| `prompt` | string | Yes | Prompt sent to the agent on each execution |
-| `trigger_type` | string | Yes | `"cron"` or `"interval"` |
-| `trigger_args` | object | Yes | Trigger configuration (see below) |
+| `name` | string | Yes | 1 to 200 characters |
+| `prompt` | string | Yes | The prompt sent to the agent on each run |
+| `schedule` | Schedule | Yes, unless the trigger pair is given | When it runs |
+| `timezone` | string | No | IANA time zone of the schedule. Defaults to the machine's zone |
 | `enabled` | bool | No | Defaults to `true` |
 
-**Trigger args for `cron`:** `{hour, minute, day_of_week, month, day}` (APScheduler cron fields).
-
-**Trigger args for `interval`:** `{seconds?, minutes?, hours?, days?}`.
-
-**Response:** `201 Created` -- the created task object.
-
-**Example:**
-
-```bash
-curl -X POST http://localhost:8000/api/v1/scheduler/tasks \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Hourly Check",
-    "prompt": "Check system status and report anomalies",
-    "trigger_type": "interval",
-    "trigger_args": {"hours": 1},
-    "enabled": true
-  }'
-```
-
----
-
-### GET /api/v1/scheduler/tasks/{task_id}
-
-Get a specific scheduled task.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Response:** Task object (same shape as list items).
-
----
-
-### PUT /api/v1/scheduler/tasks/{task_id}
-
-Update a scheduled task. All fields are optional; only provided fields are updated.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Request Body:**
+**Response:** `201 Created`
 
 ```json
 {
-  "name": "Updated Name",
-  "prompt": "New prompt text",
-  "trigger_type": "interval",
-  "trigger_args": {"minutes": 30},
-  "enabled": false
+  "id": "0b9f…",
+  "name": "Check the invoices",
+  "prompt": "Check the invoices",
+  "schedule": {"kind": "weekly", "time": "09:00", "days": [4]},
+  "human": "Every Friday at 09:00",
+  "timezone": "Europe/Madrid",
+  "enabled": true,
+  "next_run": "2026-12-18T09:00:00+01:00",
+  "next_run_at": "2026-12-18T09:00:00+01:00",
+  "trigger_type": "cron",
+  "trigger_args": {"hour": 9, "minute": 0, "timezone": "Europe/Madrid", "day_of_week": "4"}
 }
 ```
 
-**Response:** Updated task object.
+A schedule that cannot run — a one-off in the past, an unknown time zone, a
+missing time — answers `422` with a message meant for the user.
 
----
+**Older clients.** `trigger_type` (`"cron"` or `"interval"`) and
+`trigger_args` (raw APScheduler arguments) are still accepted in place of
+`schedule`, and tasks stored that way keep running from them. Sending the
+trigger pair in an update drops the task's `schedule`, so the two never
+disagree. New clients should send `schedule`.
 
-### DELETE /api/v1/scheduler/tasks/{task_id}
-
-Delete a scheduled task.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Response:** `200 OK`
+### POST /api/v1/scheduler/parse
 
 ```json
-{
-  "detail": "Task deleted"
-}
+{"text": "every Friday at 9 check the invoices", "timezone": "Europe/Madrid"}
 ```
 
----
-
-### GET /api/v1/scheduler/tasks/{task_id}/logs
-
-Get execution logs for a scheduled task.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Query Parameters:**
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `limit` | int | 20 | Maximum number of log entries |
-| `offset` | int | 0 | Pagination offset |
-| `status` | string | -- | Filter by execution status: `success`, `error` |
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | string | Yes | The sentence, up to 1,000 characters |
+| `timezone` | string | No | IANA time zone. Defaults to the machine's zone |
+| `lang` | string | No | `en` or `es` for the wording. Defaults to the language of the sentence |
 
 **Response:**
 
 ```json
 {
-  "logs": [
-    {
-      "log_id": "log-001",
-      "task_id": "task-001",
-      "status": "success",
-      "response": "System status: all services operational.",
-      "executed_at": "2024-01-15T09:00:00Z",
-      "duration_ms": 3200
-    }
-  ],
-  "total": 1
+  "name": "Check the invoices",
+  "prompt": "Check the invoices",
+  "schedule": {"kind": "weekly", "time": "09:00", "days": [4]},
+  "human": "Every Friday at 09:00"
 }
 ```
+
+Nothing is created: show the result, let the user confirm, then call
+`POST /scheduler/tasks`. A sentence NOVA cannot turn into an automation
+answers `422` with a suggestion in `detail`.
+
+### GET /api/v1/scheduler/templates
+
+```json
+{
+  "templates": [
+    {
+      "id": "weekly-review",
+      "name": "Weekly review",
+      "prompt": "Review what we worked on this week using your memory and notes: …",
+      "schedule": {"kind": "weekly", "time": "17:00", "days": [4]},
+      "human": "Every Friday at 17:00",
+      "requires": null
+    }
+  ]
+}
+```
+
+`requires` names the connection a template needs (`"google"`, `"microsoft"`)
+or is `null`.
+
+### GET /api/v1/scheduler/tasks/{task_id}/logs
+
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `limit` | int | 20 | 1 to 100 |
+| `offset` | int | 0 | Runs to skip |
+| `status` | string | — | Only runs with this status: `running`, `success` or `error` |
+
+**Response:**
+
+```json
+{
+  "executions": [
+    {
+      "id": "exec-1",
+      "task_id": "0b9f…",
+      "started_at": "2026-12-18T09:00:00+01:00",
+      "finished_at": "2026-12-18T09:00:21+01:00",
+      "duration_seconds": 21.4,
+      "status": "success",
+      "succeeded": true,
+      "result": "Three invoices are due this week…",
+      "failure_reason": null,
+      "result_summary": "Three invoices are due this week…",
+      "error": null,
+      "tokens_used": 5120
+    }
+  ],
+  "count": 1
+}
+```
+
+- `succeeded` is `true` or `false` once the run has ended and `null` while it
+  is running.
+- `result` is the answer shortened for a list; `result_summary` keeps up to
+  2,000 characters.
+- `failure_reason` says why a run failed in plain language; `error` keeps the
+  raw text. A run cut short because NOVA was closed has the error
+  `interrupted`.
 
 ---
 
