@@ -2,7 +2,7 @@
 title: Code Execution
 slug: code-execution
 category: Features
-order: 2
+order: 7
 icon: Code
 summary: The sandbox NOVA runs generated Python in, and the limits that keep it contained.
 ---

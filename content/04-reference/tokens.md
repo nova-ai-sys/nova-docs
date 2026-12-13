@@ -2,7 +2,7 @@
 title: Token Tracking
 slug: tokens
 category: Reference
-order: 2
+order: 3
 icon: Zap
 summary: Where token counts come from and how they are reported per message and per session.
 ---

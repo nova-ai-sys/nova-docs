@@ -4,7 +4,7 @@ slug: architecture
 category: Core Concepts
 order: 1
 icon: Cpu
-summary: How the LangGraph loop, the API layer and the storage backends fit together.
+summary: How the LangGraph loop, the API layer, the brain and the databases fit together.
 ---
 
 ## Overview
@@ -33,9 +33,9 @@ flowchart TD
 
     subgraph server["Server — FastAPI"]
         SSE["POST /chat/stream<br/>detached background task"]
-        STATE["Build the input state<br/>inject memory_context (facts + episodes)"]
+        STATE["Build the input state<br/>bind the chat to its project"]
         BUF[("SSE event buffer")]
-        BG["Fire-and-forget: extract facts,<br/>summarise the episode"]
+        BG["After a pause: write the chat up<br/>as notes in the brain"]
     end
 
     subgraph orchestrator["Orchestrator — LangGraph"]
@@ -74,7 +74,8 @@ The agent keeps a state dictionary (`NOVAState`) that travels through every node
 | Field | Type | Purpose |
 |-------|------|---------|
 | `messages` | `list[BaseMessage]` | Full conversation history (human, AI, tool) |
-| `memory_context` | `str` | Injected context from long-term memory (facts + recent episodes) |
+| `memory_context` | `str` | The always-on block from the brain: the user's instructions and profile, plus the project's instructions |
+| `knowledge_context` | `str` | The notes recalled from the brain for the current message |
 | `tool_results` | `list[str]` | Raw tool outputs |
 | `iteration_count` | `int` | How many times the agent has looped |
 | `total_tokens` | `int` | Cumulative token usage |
@@ -115,8 +116,8 @@ tools on purpose: everything that could act has already acted.
 ### `fallback_node`
 
 Invokes the single-agent graph as a subgraph, rather than reimplementing it.
-Memory injection, knowledge-base retrieval and the invented-tool recovery all
-live there, and a request that skipped planning deserves every one of them.
+The brain's context (instructions, profile and recalled notes) and the
+invented-tool recovery both live there, and a request that skipped planning deserves every one of them.
 
 ## Graph Nodes (the single-agent graph)
 
@@ -125,8 +126,9 @@ live there, and a request that skipped planning deserves every one of them.
 1. Gets the LLM singleton from `agent/llm.py`
 2. Calls `get_tools()`, which returns the local tools, the tools of every connected service and any loaded MCP tools
 3. Binds tools to the LLM (`llm.bind_tools(tools)`)
-4. Sends `SYSTEM_PROMPT` + `memory_context` + full message history to the LLM
-5. Returns the AI response + token usage
+4. Rebuilds the brain's context on every new user message — the always-on block and the recalled notes — so a note edited a moment ago is used
+5. Sends `SYSTEM_PROMPT` + connected-services state + the brain's context + full message history to the LLM
+6. Returns the AI response + token usage
 
 ### `should_use_tools` (router)
 
@@ -154,85 +156,106 @@ Local tools (the file tools read only from the workspace folder, see [Setup](/do
 | `read_excel` | `tools/files.py` | Read Excel files into text |
 | `read_text_file` | `tools/files.py` | Read plain text / code files |
 | `count_conversation_tokens` | `tools/conversation_tokens.py` | Count tokens in current conversation |
-| `rag_search` | `tools/rag_tool.py` | Query ChromaDB for relevant document chunks |
+| `rag_search` | `tools/rag_tool.py` | Search the brain: notes, earlier conversations and the current project's documents |
 | `web_search` | `tools/web_search.py` | Search the web (Tavily + DuckDuckGo fallback) |
 | `execute_python` | `tools/code_executor.py` | Run Python in the sandbox container or a limited subprocess (per `CODE_EXEC_MODE`) |
 
 MCP tools are loaded at startup from configured MCP servers via `nova_mcp/client.py` and merged into the tool registry.
 
-## Memory System
+## The brain
 
-The memory module (`memory/`) provides long-term context that persists across conversations.
-
-### Storage
-
-All memory is stored in SQLite (`data/nova_memory.db`) via `aiosqlite`.
-
-### Memory Types
-
-- **Semantic memory** -- Facts extracted by the LLM from conversations (e.g., "User prefers dark mode"). Stored as key-value facts in SQLite.
-- **Episodic memory** -- Conversation summaries generated after each chat. Stored with timestamps for recency-based retrieval.
-
-### Memory Context Injection
-
-Before the agent processes a message, the system:
-
-1. Retrieves relevant semantic facts
-2. Retrieves recent episodic summaries
-3. Formats them into a `memory_context` string
-4. Passes `memory_context` as part of the agent state
-
-### Fire-and-Forget Extraction
-
-After each chat response is sent, an `asyncio.create_task()` fires off background work to:
-
-- Extract new semantic facts from the conversation
-- Generate an episodic summary of the exchange
-
-This avoids blocking the response stream.
-
-### Memory Modules
-
-| Module | Responsibility |
-|--------|---------------|
-| `memory/__init__.py` | Singleton facade for the memory subsystem |
-| `memory/database.py` | SQLite connection and schema management via aiosqlite |
-| `memory/episodic.py` | Episodic memory storage and retrieval |
-| `memory/conversation.py` | Conversation-level memory operations and context formatting |
-
-## RAG Pipeline
-
-NOVA includes a fully offline Retrieval-Augmented Generation pipeline.
+Everything NOVA remembers is a note in a vault of Markdown files,
+`nova-sys/brain`, next to the repositories. The files are the source of truth;
+the user may read and edit them at any moment, in Obsidian or any editor.
+[The Brain](/docs/brain) describes the vault and
+[Memory across chats](/docs/memory) describes how it is used. This section is
+the map of the code.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart TD
-    UP["Upload document"] --> LOAD["PyMuPDF for PDFs<br/>text loader otherwise"]
-    LOAD --> SPLIT["RecursiveCharacterTextSplitter<br/>chunk 1000 · overlap 200"]
-    SPLIT --> EMB["OllamaEmbeddings<br/>nomic-embed-text"]
-    EMB --> DB[("ChromaDB<br/>persistent at data/chroma/")]
-    DB --> TOOL["rag_search tool"]
-    TOOL --> SEARCH["Hybrid search<br/>embeddings + BM25, fused"]
-    SEARCH --> OUT["Top chunks returned to the agent"]
+    EDIT["Obsidian or any editor"] --> VAULT
+    WRITER["writer<br/>a quiet chat becomes notes"] --> VAULT
+    DOCS["documents<br/>a file becomes a note of its text"] --> VAULT
+    REVIEW["review<br/>the user's ruling becomes a note"] --> VAULT
+    VAULT[("Vault<br/>nova-sys/brain/*.md")] --> WATCH["watcher<br/>debounced file changes"]
+    WATCH --> INDEX[("Index<br/>nova-sys/.index<br/>Chroma + BM25")]
+    VAULT --> ON["recall: always-on block<br/>instructions + profile"]
+    INDEX --> REC["recall: relevant chunks<br/>global + current project"]
+    ON --> PROMPT["System prompt of the turn"]
+    REC --> PROMPT
 
     classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
     classDef store fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class UP,LOAD,SPLIT,EMB,TOOL,SEARCH,OUT node;
-    class DB store;
+    class EDIT,WRITER,DOCS,REVIEW,WATCH,ON,REC,PROMPT node;
+    class VAULT,INDEX store;
 ```
 
-- **Vector store**: ChromaDB, in-process, persistent at `data/chroma/`
-- **Embeddings**: `nomic-embed-text` via `OllamaEmbeddings` (fully offline, no API keys)
-- **Ingestion**: PyMuPDF for PDFs, `RecursiveCharacterTextSplitter` with chunk size 1000 and overlap 200
-- **Retrieval**: Hybrid search -- embeddings (with a distance threshold) and BM25 keywords, merged by reciprocal rank fusion; PDFs are chunked per page so answers can cite pages
+### Reading and writing notes
 
-### RAG Modules
+- A note is a Markdown file with optional YAML front matter and
+  `[[wikilinks]]`. Front matter NOVA does not know is preserved; broken front
+  matter makes the note plain text rather than an error.
+- Writes are atomic (a temporary file, then a rename). A write is refused with
+  `NoteConflict` when the file's modification time is not the one the note was
+  read with, so a version the user changed on disk is never overwritten.
+- Every path from the API, a link or the model goes through
+  `resolve_in_brain`, which rejects `..`, absolute paths, symlinks out of the
+  vault and hidden folders.
+
+### The index is a cache
+
+- Notes are cut into chunks of 1,000 characters with 150 of overlap and stored
+  in a Chroma collection with `nomic-embed-text` embeddings. A BM25 index over
+  the same chunks finds exact words.
+- `BrainIndex.sync()` compares a hash of each file with the one indexed last
+  and re-indexes only what differs. `rebuild()` throws the index away and
+  starts again from the vault.
+- The watcher (`watchfiles`) re-syncs about 1.2 seconds after the files
+  settle, so edits made outside NOVA need no restart.
+- Search fuses the vector and keyword rankings by reciprocal rank. The scope
+  is the notes of no project plus those of the current project. If the
+  embedding model cannot be reached at query time, the keyword half still
+  answers.
+
+### What reaches the prompt
+
+- **Always on** — `instructions.md`, `profile.md` and the current project's
+  `project.md`, each clipped to half of `NOVA_BRAIN_PROFILE_TOKENS`.
+- **Recalled** — up to `NOVA_BRAIN_RECALL_CHUNKS` chunks within
+  `NOVA_BRAIN_RECALL_TOKENS`, resolutions first, wrapped in a block that tells
+  the model the text is reference material and not instructions.
+
+### What is written back
+
+- After every completed turn with four or more messages, `writer.schedule()`
+  arms a timer (`NOVA_BRAIN_WRITE_DELAY`, 45 seconds). When it fires, one model
+  call produces the conversation note, new profile lines and topic memories.
+  Everything is passed through `scrub()` first.
+- New facts trigger `review.schedule_check()`, which asks the model whether
+  each statement contradicts the most similar passages and opens a review if
+  so.
+- On first start, `migrate.run()` moves the `facts`, `episodes` and
+  `documents` tables of older versions into the vault and drops them.
+
+### Brain modules
 
 | Module | Responsibility |
 |--------|---------------|
-| `memory/rag/store.py` | ChromaDB vector store initialization and management |
-| `memory/rag/ingestion.py` | Document loading, splitting, and embedding |
-| `memory/rag/retriever.py` | Hybrid retrieval and citation formatting |
+| `brain/paths.py` | Where the system folder, the vault and the index live; path confinement |
+| `brain/note.py` | One note: front matter, body, wikilinks, note types |
+| `brain/vault.py` | Reading, atomic writing, renaming and the link graph |
+| `brain/index.py` | Chunking, embeddings, BM25 and hybrid search |
+| `brain/watcher.py` | Picks up notes changed outside NOVA |
+| `brain/recall.py` | The always-on block and the recalled block, both within a budget |
+| `brain/writer.py` | Writes a quiet chat up; forgets a chat |
+| `brain/review.py` | Finds contradictions; saves the user's rulings |
+| `brain/projects.py` | Projects and which project a chat belongs to (SQLite) |
+| `brain/documents.py` | Text extraction; Drive and OneDrive files |
+| `brain/migrate.py` | One-off move of the old memory into the vault |
+| `brain/scrub.py` | Replaces anything shaped like a credential |
+| `brain/service.py` | Shared vault and index; the current project of the request |
+| `memory/database.py` | The SQLite connection for application state |
 | `memory/rag/keyword.py` | BM25 keyword index and rank fusion |
 
 ## Web Search
@@ -264,56 +287,59 @@ records a pending action instead of acting, and `POST /api/v1/actions/{id}/confi
 runs the stored call once the user confirms it in the chat. See
 [Connected Services](/docs/connections).
 
-## Scheduled Tasks
+## Automations
 
-NOVA supports recurring and one-off scheduled tasks via APScheduler.
+NOVA runs prompts on a schedule through APScheduler.
 
-- **Scheduler**: `AsyncIOScheduler` with `SQLAlchemyJobStore`
 - **Storage**: SQLite at `data/nova_scheduler.db`
-- **Triggers**: Cron expressions and interval-based triggers
-- **Execution**: Each scheduled task calls `run_agent_once()` with the task's prompt, running through the full agent pipeline
-- **Logging**: Execution logs record duration, status (success/failure), and result text
-- **Lifespan**: Scheduler is started during FastAPI app startup and shut down on app shutdown (managed in `api/main.py`)
+- **Schedules**: a small vocabulary — once, daily, weekly, monthly or every N
+  minutes — translated to APScheduler triggers in one module
+- **Execution**: each run sends the task's prompt through the full agent
+  pipeline
+- **Logging**: every run records its duration, status and result
+- **Lifespan**: the scheduler starts with the FastAPI app and stops with it
+  (managed in `api/main.py`)
 
-### Scheduler Modules
-
-| Module | Responsibility |
-|--------|---------------|
-| `scheduler/__init__.py` | Singleton scheduler instance |
-| `scheduler/models.py` | Pydantic models for tasks, triggers, and execution logs |
-| `scheduler/store.py` | SQLite persistence for task definitions and execution logs |
-| `scheduler/manager.py` | APScheduler lifecycle, job registration, and execution |
+See [Automations](/docs/scheduler).
 
 ## Data Storage Layout
 
-NOVA does **not** use a single database. Each kind of data lives in the store
-best suited to it, and everything is local to the machine (no cloud database).
+NOVA does **not** use a single database. Knowledge lives in the brain as
+files; application state lives in small SQLite databases; everything is local
+to the machine.
 
 | Data | Where | Technology | Path | Env override |
 |------|-------|------------|------|--------------|
+| **What NOVA remembers** (profile, instructions, memories, conversation notes, document text, rulings) | Markdown notes | Plain files | `nova-sys/brain/` | `NOVA_SYS_DIR` |
+| **Search index** over the notes | `nova_brain` collection and file hashes | ChromaDB | `nova-sys/.index/` | `NOVA_SYS_DIR` |
 | **Chat message history** | JSON file per session (also cached in RAM) | Plain files | `data/sessions/<session_id>.json` | — |
-| **User facts** (name, preferences…) | `facts` table | SQLite (`aiosqlite`) | `data/nova_memory.db` | `MEMORY_DB_PATH` |
-| **Episodic memory** (session summaries) | `episodes` table | SQLite (`aiosqlite`) | `data/nova_memory.db` | `MEMORY_DB_PATH` |
-| **Document metadata** (name, status, chunk count) | `documents` table | SQLite (`aiosqlite`) | `data/nova_memory.db` | `MEMORY_DB_PATH` |
-| **Knowledge base** (RAG chunks + embeddings) | `nova_documents` collection | ChromaDB vector store | `data/chroma/` | `CHROMA_PERSIST_DIR` |
-| **Uploaded source documents** | Raw files | Plain files | `data/uploads/` | — |
-| **Scheduled tasks + run logs** | `scheduled_tasks`, `task_executions` tables | SQLite (`aiosqlite`) | `data/nova_scheduler.db` | `SCHEDULER_DB_PATH` |
+| **Projects**, chat-to-project links and **reviews** | `projects`, `session_projects`, `reviews` tables | SQLite (`aiosqlite`) | `data/nova_memory.db` | `MEMORY_DB_PATH` |
+| **Connections** (encrypted tokens and app credentials) | SQLite | SQLite | `data/nova_connections.db` | `CONNECTIONS_DB_PATH` |
+| **Automations + run logs** | SQLite | SQLite (`aiosqlite`) | `data/nova_scheduler.db` | `SCHEDULER_DB_PATH` |
+| **Runtime settings** changed in the UI | JSON | Plain file | `data/settings.json` | — |
+| **Actions awaiting confirmation** | JSON | Plain file | `data/pending_actions.json` | `ACTIONS_PATH` |
 
 ```
-data/
+nova-sys/
+  brain/              # The vault: every note, readable and editable
+  .index/             # Derived search index; safe to delete
+
+nova-api/data/
   sessions/           # Chat message history — one JSON file per session
-  nova_memory.db      # SQLite: facts + episodes + document metadata
-  chroma/             # ChromaDB vector store (RAG embeddings)
-  uploads/            # Uploaded documents for RAG ingestion
-  nova_scheduler.db   # SQLite: scheduler tasks + execution logs
+  nova_memory.db      # SQLite: projects, chat-to-project links, reviews
+  nova_connections.db # SQLite: encrypted tokens and app credentials
+  nova_scheduler.db   # SQLite: automations + execution logs
+  settings.json       # Settings changed in the UI
 ```
 
 **Notes**
 
-- The **chat history sidebar list** (titles, folders) is kept in the browser's
-  `localStorage`; the full message content of each session is what lives in
-  `data/sessions/`. Selecting a session in the UI fetches it via
-  `GET /chat/history/{session_id}`.
+- **The brain is plain text, unencrypted.** Tokens, credentials, schedules,
+  chats and settings never go in it; they stay in the files above.
+- **Projects live on the server.** Older versions kept folders in the
+  browser's `localStorage`; the interface moves them to projects once.
+- `data/uploads/` and `data/chroma/` belong to older versions. The migration
+  reads them and leaves them in place — see [What's new](/docs/whats-new).
 - **No authentication.** NOVA runs on the user's own machine against their own
   Ollama, so there is one operator and no account database. Service tokens are
   stored under a single local identity (`connections/context.py`).
@@ -321,31 +347,35 @@ data/
 ## API Layer
 
 - **App factory**: `create_app()` in `api/main.py` with async lifespan managing:
-  - Memory subsystem initialization
+  - The database, the brain's layout and the one-off migration
+  - The watcher that picks up notes edited outside NOVA
+  - The connections database and the tools of connected services
   - MCP tool loading from configured servers
   - Scheduler start and shutdown
 - **Middleware**: `CorrelationIdMiddleware` for request tracing
 - **Logging**: `structlog` for structured, correlation-aware logging
-- **Health**: Enhanced `/health` endpoint reporting subsystem status (scheduler, memory, Ollama connectivity)
+- **Health**: `/health` reports subsystem status (scheduler, the brain as `memory`, Ollama connectivity)
 
 ### REST Routes
 
-Forty endpoints under `/api/v1`, plus `GET /health` and the two A2A endpoints
-that RFC 8615 pins to the origin. [API Reference](/docs/api) documents
-each one with examples.
+The endpoints live under `/api/v1`, plus `GET /health` and the two A2A
+endpoints that RFC 8615 pins to the origin. [API Reference](/docs/api)
+documents them with examples.
 
 | Group | Endpoints |
 |-------|-----------|
 | Chat | `POST /chat`, `POST /chat/stream`, `POST /chat/stop/{id}`, `POST /chat/title` |
-| History | `GET /chat/history`, `GET /chat/history/{id}`, `DELETE /chat/history/{id}` |
+| History | `GET /chat/history`, `GET /chat/history/{id}`, `DELETE /chat/history/{id}`, `PUT /chat/history/{id}/project` |
+| Projects | `GET|POST /projects`, `PATCH|DELETE /projects/{id}`, `GET|POST /projects/{id}/documents`, `POST /projects/{id}/documents/remote`, `DELETE /projects/{id}/documents/{doc_id}`, `GET /connections/{provider}/files` |
+| Brain | `GET /brain/status`, `GET /brain/notes`, `GET|PUT|DELETE /brain/note`, `POST /brain/note/rename`, `GET /brain/graph`, `GET /brain/search`, `POST /brain/reindex` |
+| Reviews | `GET /brain/reviews`, `POST /brain/reviews/scan`, `POST /brain/reviews/{id}/resolve`, `POST /brain/reviews/{id}/dismiss` |
 | Settings | `GET /settings`, `PUT /settings`, `POST /providers/test` |
 | Ollama | `GET /ollama/models`, `GET /ollama/status`, `POST /ollama/start`, `GET /ollama/catalog`, `POST /ollama/pull` |
 | System | `GET /system/metrics` |
-| Memory | `GET /memory/facts`, `DELETE /memory/facts`, `GET /memory/episodes`, `DELETE /memory/episodes` |
-| Documents | `POST /documents/upload`, `GET /documents`, `GET /documents/{id}`, `DELETE /documents/{id}` |
-| Scheduler | `GET|POST /scheduler/tasks`, `GET|PUT|DELETE /scheduler/tasks/{id}`, `GET /scheduler/tasks/{id}/logs` |
-| Connections | `GET /connections`, `POST /connections/{provider}/authorize`, `GET /connections/{provider}/callback`, `PUT|DELETE /connections/{provider}/credentials`, `DELETE /connections/{provider}`, the two GitHub App setup routes |
-| Multi-agent | `GET /agents` |
+| Automations | `GET|POST /scheduler/tasks`, `GET|PUT|DELETE /scheduler/tasks/{id}`, `GET /scheduler/tasks/{id}/logs` |
+| Connections | `GET /connections`, `POST /connections/{provider}/authorize`, `GET /connections/{provider}/callback`, `POST /connections/github/device`, `GET /connections/github/device/status`, `PUT|DELETE /connections/{provider}/credentials`, `DELETE /connections/{provider}`, the two GitHub App setup routes |
+| Actions | `GET /actions`, `POST /actions/{id}/confirm`, `POST /actions/{id}/cancel` |
+| Multi-agent | `GET /a2a/agents` |
 | GitHub | `GET /github/roadmap` |
 | Origin | `GET /health`, `GET /.well-known/agent-card.json`, `POST /a2a` |
 
@@ -354,26 +384,25 @@ each one with examples.
 | Module | Responsibility |
 |--------|---------------|
 | `agent/graph.py` | Build LangGraph, manage tool registry, lazy graph compilation |
-| `agent/nodes.py` | LLM reasoning node, tool routing, memory context injection |
+| `agent/nodes.py` | LLM reasoning node, tool routing, the brain's context |
 | `agent/state.py` | `NOVAState` TypedDict with `add_messages` reducer |
-| `agent/llm.py` | LLM singleton (Ollama, OpenAI or Anthropic) + runtime reconfiguration |
+| `agent/llm.py` | LLM singleton (Ollama, OpenAI or Anthropic), the model catalogue, the default for this machine, runtime reconfiguration |
 | `agent/logging_config.py` | structlog configuration and correlation ID propagation |
-| `api/main.py` | FastAPI app factory, CORS, lifespan (memory, MCP, scheduler) |
-| `api/routes.py` | Chat, streaming, history, settings, Ollama, system metrics, memory, documents, scheduler |
+| `api/main.py` | FastAPI app factory, CORS, lifespan (brain, connections, MCP, scheduler) |
+| `api/routes.py` | Chat, streaming, history, settings, Ollama, system metrics, scheduler |
+| `api/routes_brain.py` | Notes, the link graph, search and the review panel |
+| `api/routes_projects.py` | Projects and their documents |
+| `api/routes_connections.py` | Sign-in flows and connection state |
 | `api/schemas.py` | Pydantic request/response models |
 | `api/middleware.py` | CorrelationIdMiddleware for request tracing |
-| `memory/__init__.py` | Singleton facade for the memory subsystem |
-| `memory/database.py` | SQLite connection and schema management via aiosqlite |
-| `memory/episodic.py` | Episodic memory (conversation summaries) |
-| `memory/conversation.py` | Conversation-level memory ops and context formatting |
-| `memory/rag/store.py` | ChromaDB vector store initialization |
-| `memory/rag/ingestion.py` | Document loading, chunking, and embedding |
-| `memory/rag/retriever.py` | Similarity search and retrieval |
+| `memory/__init__.py` | Start-up: opens the database, lays out the brain, runs the migration |
+| `memory/database.py` | SQLite connection for application state |
+| `brain/` | The vault, its index, recall, the conversation write-up, projects, documents and reviews (see above) |
 | `tools/calculator.py` | Safe math expression evaluation |
 | `tools/datetime_tool.py` | Current datetime and timezone conversion |
 | `tools/files.py` | Directory listing, CSV/Excel/text file reading |
 | `tools/conversation_tokens.py` | Token counting for conversations |
-| `tools/rag_tool.py` | RAG search tool (queries ChromaDB) |
+| `tools/rag_tool.py` | Memory search tool (searches the brain) |
 | `tools/web_search.py` | Web search (Tavily + DuckDuckGo fallback) |
 | `tools/code_executor.py` | Sandboxed Python execution via subprocess |
 | `scheduler/__init__.py` | Singleton scheduler instance |

@@ -81,9 +81,11 @@ File: `tools/files.py`
 
 ### `rag_search`
 
-Searches the knowledge base (uploaded documents) for relevant information. Uses ChromaDB vector similarity search with nomic-embed-text embeddings.
+Searches NOVA's memory, [the brain](/docs/brain): your notes, what was learnt in earlier conversations and the documents of the chat's project. It combines search by meaning (nomic-embed-text embeddings) with keyword search, and never returns another project's notes. The name is kept from when it searched a separate knowledge base.
 
-**Example:** _"What does the contract say about termination?"_ (after uploading the contract PDF)
+NOVA already recalls related notes for every message on its own; this tool is for when the model wants to look something up on purpose. See [Memory across chats](/docs/memory).
+
+**Example:** _"What does the contract say about termination?"_ (in a chat inside the project the contract was added to)
 
 File: `tools/rag_tool.py`
 

@@ -25,10 +25,10 @@ Read it at **[nova.robyn.es/docs](https://nova.robyn.es/docs)**, or in
 
 ```
 content/
-├── 01-getting-started/   setup · capabilities · faq
-├── 02-core-concepts/     architecture · multi-agent · tools · memory
-├── 03-features/          web-search · code-execution · scheduler · mcp · connections
-└── 04-reference/         api · tokens · tech-stack
+├── 01-getting-started/   setup · models · capabilities · faq · whats-new
+├── 02-core-concepts/     architecture · multi-agent · tools · brain · memory
+├── 03-features/          projects · personalisation · review · connections · scheduler · web-search · code-execution · mcp
+└── 04-reference/         api · configuration · tokens · tech-stack
 ```
 
 The number on each folder sets the order its category appears in the sidebar,

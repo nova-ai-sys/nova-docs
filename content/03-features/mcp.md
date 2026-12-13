@@ -2,7 +2,7 @@
 title: MCP Integration
 slug: mcp
 category: Features
-order: 4
+order: 8
 icon: Plug
 summary: NOVA as an MCP client and as an MCP server, and how external tool servers are wired in.
 ---

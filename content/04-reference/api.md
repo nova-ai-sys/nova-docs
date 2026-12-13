@@ -19,8 +19,9 @@ All endpoints return JSON unless otherwise noted. Errors follow the format `{"de
 - [Settings](#settings)
 - [Ollama](#ollama)
 - [Connections](#connections)
-- [Memory](#memory)
-- [Documents](#documents)
+- [Projects](#projects)
+- [Brain](#brain)
+- [Review panel](#review-panel)
 - [Scheduler](#scheduler)
 - [A2A (agent-to-agent)](#a2a-agent-to-agent)
 - [Health](#health)
@@ -38,14 +39,16 @@ Send a message and receive a complete response.
 ```json
 {
   "message": "What is the capital of France?",
-  "session_id": "optional-session-id"
+  "session_id": "optional-session-id",
+  "project_id": "optional-project-id"
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `message` | string | Yes | User message |
-| `session_id` | string | No | Session identifier. Generated if omitted. |
+| `session_id` | string | No | Session identifier: letters, digits, `_`, `-` and `:`. Defaults to `default`. |
+| `project_id` | string | No | The [project](/docs/projects) this chat belongs to. Omitted, the chat stays where it is. An unknown id answers `404`. |
 
 **Response:**
 
@@ -167,7 +170,8 @@ diagram — including the tools each agent called and what it cost:
 
 ### DELETE /api/v1/chat/history/{session_id}
 
-Clear the conversation history for a session.
+Delete a chat. Deleting a chat does not have to mean forgetting what was said
+in it, so that is a separate choice.
 
 **Path Parameters:**
 
@@ -175,13 +179,24 @@ Clear the conversation history for a session.
 |-----------|------|-------------|
 | `session_id` | string | Session identifier |
 
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `forget` | bool | `false` | Also delete the chat's conversation note and every line the brain learnt from it |
+
 **Response:** `200 OK`
 
 ```json
 {
-  "detail": "Session history cleared"
+  "status": "cleared",
+  "session_id": "abc123",
+  "forgotten_notes": 3
 }
 ```
+
+`forgotten_notes` counts the notes that were deleted or edited; it is `0`
+without `forget`.
 
 ---
 
@@ -204,7 +219,21 @@ user saw on screen. `stopped` is `false` when there was nothing running.
 
 ### GET /api/v1/chat/history
 
-List every stored session with its title and last-activity timestamp.
+List every stored session with its title, last-activity timestamp and the
+`project_id` of the project it belongs to (`null` for none).
+
+---
+
+### PUT /api/v1/chat/history/{session_id}/project
+
+Move a chat into a project, or out of any project with `null`.
+
+```json
+{"project_id": "9d6f…"}
+```
+
+**Response:** `{"session_id": "abc123", "project_id": "9d6f…"}`. An unknown
+project answers `404`.
 
 ---
 
@@ -240,25 +269,39 @@ Get the current LLM configuration.
 
 ```json
 {
-  "model_name": "llama3",
+  "provider": "ollama",
+  "model_name": "qwen3:14b",
   "temperature": 0.7,
-  "ollama_base_url": "http://localhost:11434"
+  "ollama_base_url": "http://localhost:11434",
+  "model_tiers": {"basic": ["…"], "intermediate": ["…"], "advanced": ["…"]},
+  "openai_key_set": false,
+  "anthropic_key_set": false,
+  "openai_key_masked": "",
+  "anthropic_key_masked": ""
 }
 ```
+
+API keys are never returned, only whether one is set and a masked form.
 
 ---
 
 ### PUT /api/v1/settings
 
-Update LLM configuration. All fields are optional; only provided fields are updated.
+Update LLM configuration. All fields are optional; only provided fields are
+updated. The model is rebuilt with the new values first; if that fails,
+nothing changes and the answer is `400`. Changes are saved to
+`data/settings.json` and take priority over `.env`.
 
 **Request Body:**
 
 ```json
 {
-  "model_name": "mistral",
+  "provider": "ollama",
+  "model_name": "qwen3:8b",
   "temperature": 0.5,
-  "ollama_base_url": "http://localhost:11434"
+  "ollama_base_url": "http://localhost:11434",
+  "openai_api_key": "sk-…",
+  "anthropic_api_key": "sk-ant-…"
 }
 ```
 
@@ -277,8 +320,8 @@ List all models available in the connected Ollama instance.
 ```json
 {
   "models": [
-    {"name": "llama3", "size": 4661224676, "modified_at": "2024-01-15T10:30:00Z"},
-    {"name": "mistral", "size": 4109865472, "modified_at": "2024-01-10T08:00:00Z"}
+    {"name": "qwen3:14b", "size": 9276198565, "modified_at": "2026-12-01T10:30:00Z", "tier": "intermediate"},
+    {"name": "nomic-embed-text:latest", "size": 274302450, "modified_at": "2026-11-20T08:00:00Z", "tier": "unknown"}
   ]
 }
 ```
@@ -289,7 +332,7 @@ List all models available in the connected Ollama instance.
 |--------|----------|-------------|
 | `GET` | `/api/v1/ollama/status` | Whether the Ollama service is reachable |
 | `POST` | `/api/v1/ollama/start` | Start the local Ollama service |
-| `GET` | `/api/v1/ollama/catalog` | Browse pullable models |
+| `GET` | `/api/v1/ollama/catalog` | The models NOVA knows. Each has `name`, `tier`, `size_gb`, `downloaded`, `fits` (`true`, `false`, or `null` when unknown) and `recommended` (the default for this machine). See [Choosing a model](/docs/models) |
 | `POST` | `/api/v1/ollama/pull` | Pull a model (streamed progress) |
 | `POST` | `/api/v1/providers/test` | Validate credentials for a provider |
 
@@ -297,12 +340,14 @@ List all models available in the connected Ollama instance.
 
 ## Connections
 
-OAuth connections to Google, Microsoft and GitHub. See
-[Connected Services](/docs/connections) for the flow these endpoints implement.
+Sign-in to Google, Microsoft and GitHub. See
+[Connected services](/docs/connections) for the flows these endpoints
+implement.
 
 ### GET /api/v1/connections
 
-Return the connection state of every supported provider.
+Return the connection state of every supported provider, and how to sign in
+to each.
 
 **Response:**
 
@@ -312,26 +357,33 @@ Return the connection state of every supported provider.
     {
       "provider": "google",
       "label": "Google",
+      "description": "Gmail, Calendar, Drive, Sheets and Docs",
+      "sign_in": "pkce",
       "configured": true,
-      "credentials_source": "database",
+      "credentials_source": "builtin",
       "connected": true,
       "account_email": "you@gmail.com",
-      "scopes": ["https://www.googleapis.com/auth/gmail.modify"],
-      "required_scopes": ["https://www.googleapis.com/auth/gmail.modify"],
-      "expires_at": "2026-08-03T13:40:00Z",
+      "account_name": "You",
+      "scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
+      "required_scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
+      "expires_at": "2026-12-13T13:40:00Z",
       "redirect_uri": "http://localhost:5173/api/v1/connections/google/callback",
+      "console_url": "https://console.cloud.google.com/apis/credentials",
       "supports_auto_setup": false
     }
   ]
 }
 ```
 
-`credentials_source` is `database` or `environment`, telling you where the app
-credentials came from.
+| Field | Meaning |
+|-------|---------|
+| `sign_in` | `pkce`: open the authorisation URL in a popup. `device`: GitHub with a code the user types. `setup_required`: there is no client id to sign in with yet. |
+| `credentials_source` | Where the client came from: `database` (saved in the interface), `environment` (`*_CLIENT_ID` and `*_CLIENT_SECRET`), `builtin` (a public client id, no secret) or `null`. |
 
 ### POST /api/v1/connections/{provider}/authorize
 
-Return the provider's authorization URL for the UI to open in a popup.
+Return the provider's authorisation URL for the UI to open in a popup. The
+request carries a PKCE challenge; the verifier stays in the API.
 
 **Query parameters:** `lang` — UI language for the callback page (default `en`).
 
@@ -345,23 +397,53 @@ Return the provider's authorization URL for the UI to open in a popup.
 }
 ```
 
+Answers `409` when the provider signs in with a device code instead, and `400`
+when it is not set up.
+
 ### GET /api/v1/connections/{provider}/callback
 
 The provider's redirect target. Exchanges the code for tokens, stores them
 encrypted and returns a small HTML page that closes the popup. Not called
 directly by clients.
 
+### POST /api/v1/connections/github/device
+
+Start a GitHub device sign-in.
+
+```json
+{
+  "user_code": "WDJB-MJHT",
+  "verification_uri": "https://github.com/login/device",
+  "expires_in": 900,
+  "interval": 5
+}
+```
+
+The user types `user_code` at `verification_uri`. The API polls GitHub in the
+background; the secret half of the flow never leaves it. Answers `400` when
+GitHub is not set up, `409` when GitHub is configured with an application of
+your own (use `/authorize`), and `502` when GitHub cannot be reached.
+
+### GET /api/v1/connections/github/device/status
+
+```json
+{"status": "pending", "error": null}
+```
+
+`status` is `pending`, `connected`, `expired` or `denied`. With no sign-in in
+progress the answer is `expired`.
+
 ### DELETE /api/v1/connections/{provider}
 
 Disconnect the account and delete NOVA's copy of its tokens. This does not
 revoke the grant provider-side.
 
-### Application setup
+### Your own application
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `PUT` | `/api/v1/connections/{provider}/credentials` | Store the app `client_id` / `client_secret` (plus `tenant_id` for Microsoft) |
-| `DELETE` | `/api/v1/connections/{provider}/credentials` | Forget the app credentials; every connection to that provider is dropped too |
+| `PUT` | `/api/v1/connections/{provider}/credentials` | Store an application's `client_id` and `client_secret` (plus `tenant_id` for Microsoft), encrypted |
+| `DELETE` | `/api/v1/connections/{provider}/credentials` | Forget that application. Connections made through it are dropped; a connection made through a public client id stays |
 | `POST` | `/api/v1/connections/github/setup/manifest` | Build the GitHub App manifest for one-click registration |
 | `GET` | `/api/v1/connections/github/setup/callback` | GitHub's manifest redirect target |
 
@@ -369,176 +451,143 @@ Credential changes re-bind the agent's service tools immediately — no restart.
 
 ---
 
-## Memory
+## Projects
 
-### GET /api/v1/memory/facts
+A project groups chats and gives them their own instructions, documents and
+area of the brain. See [Projects and documents](/docs/projects).
 
-List all stored memory facts.
-
-**Response:**
-
-```json
-{
-  "facts": [
-    {"id": "fact-1", "content": "User prefers Python over JavaScript", "created_at": "2024-01-15T10:00:00Z"}
-  ]
+```
+Project {
+  id, name, slug, color: string|null, created_at,
+  instructions: string, chat_count: number, document_count: number
 }
 ```
 
----
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/projects` | — | `{ "projects": Project[] }` |
+| `POST` | `/api/v1/projects` | `{ "name", "color"? }` | `Project` |
+| `PATCH` | `/api/v1/projects/{id}` | `{ "name"?, "color"?, "instructions"? }` | `Project` |
+| `DELETE` | `/api/v1/projects/{id}?forget=true\|false` | — | `{ "deleted": true }` |
 
-### DELETE /api/v1/memory/facts
+- `name` is 1 to 80 characters; `color` is a hex colour such as `#22c55e`.
+- `slug` is the folder name in the brain (`projects/<slug>/`). It is set when
+  the project is created and does not change when the project is renamed.
+- `instructions` is the body of `projects/<slug>/project.md`, up to 20,000
+  characters.
+- `DELETE` keeps the project's chats (they leave the project). With
+  `forget=true` the project's folder in the brain is deleted too, documents
+  included; without it the notes stay on disk.
 
-Clear all stored facts.
+### Documents
 
-**Response:** `200 OK`
-
-```json
-{
-  "detail": "All facts cleared"
+```
+ProjectDocument {
+  id, project_id, name, kind: "upload"|"drive"|"onedrive", mime, size,
+  chunks, note_path, source_url: string|null, status: "ready", added_at
 }
 ```
 
----
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/projects/{id}/documents` | — | `{ "documents": ProjectDocument[] }` |
+| `POST` | `/api/v1/projects/{id}/documents` | multipart `file` | `ProjectDocument` |
+| `POST` | `/api/v1/projects/{id}/documents/remote` | `{ "provider": "google"\|"microsoft", "file_id" }` | `ProjectDocument` |
+| `DELETE` | `/api/v1/projects/{id}/documents/{document_id}` | — | `{ "deleted": true }` |
+| `GET` | `/api/v1/connections/{provider}/files?q=` | — | `{ "files": [{ "id", "name", "mime", "modified", "url" }] }` |
 
-### GET /api/v1/memory/episodes
-
-List episodic memory summaries.
-
-**Query Parameters:**
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `limit` | int | 20 | Maximum number of episodes to return |
-| `offset` | int | 0 | Pagination offset |
-
-**Response:**
-
-```json
-{
-  "episodes": [
-    {"id": "ep-1", "summary": "User asked about deploying Docker containers", "created_at": "2024-01-15T10:00:00Z"}
-  ],
-  "total": 1
-}
-```
-
----
-
-### DELETE /api/v1/memory/episodes
-
-Clear all episodic memories.
-
-**Response:** `200 OK`
-
-```json
-{
-  "detail": "All episodes cleared"
-}
-```
-
----
-
-## Documents
-
-### POST /api/v1/documents/upload
-
-Upload a document for RAG indexing. The document is chunked and embedded automatically.
-
-**Request:** `multipart/form-data`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `file` | file | Document file (.pdf, .txt, .md). Max 50 MB. |
-
-**Response:** `201 Created`
-
-```json
-{
-  "document_id": "doc-abc123",
-  "filename": "report.pdf",
-  "status": "processing",
-  "created_at": "2024-01-15T10:00:00Z"
-}
-```
+- Accepted types: `pdf`, `txt`, `md`, `docx`, `xlsx`, `csv`, `pptx`. Anything
+  else, or a file with no readable text, answers `400`. More than 50 MB
+  answers `413`.
+- The file is read, its text becomes the note at `note_path`, and the bytes
+  are dropped. Nothing else is stored.
+- `/connections/{provider}/files` lists up to 30 files of the user's Google
+  Drive or OneDrive, most recent first, filtered by name with `q`. It answers
+  `409` when that service is not signed in.
 
 **Example:**
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/documents/upload \
-  -F "file=@/path/to/report.pdf"
+curl -X POST http://localhost:8000/api/v1/projects/$PROJECT_ID/documents \
+  -F "file=@report.pdf"
 ```
 
 ---
 
-### GET /api/v1/documents
+## Brain
 
-List all uploaded documents.
+Notes, the link graph and search over [the brain](/docs/brain). Paths are
+relative to the vault, use forward slashes and end in `.md`. A path that
+leaves the vault, or points into a hidden folder, answers `400`.
 
-**Query Parameters:**
+```
+NoteSummary { path, title, type, project: string|null, updated: string|null }
+Note        { ...NoteSummary, meta: object, body: string, mtime: string }
+type: "profile"|"instructions"|"memory"|"conversation"|"project"|
+      "document"|"context"|"resolution"|"note"
+```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `status` | string | Filter by status: `processing`, `ready`, `error` |
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/v1/brain/status` | `{ "path", "notes", "available" }` — where the brain is and whether it can be used |
+| `GET` | `/api/v1/brain/notes?project=&type=` | `{ "notes": NoteSummary[] }`. `project` is a project's slug |
+| `GET` | `/api/v1/brain/note?path=` | One `Note` |
+| `PUT` | `/api/v1/brain/note` | Create or update a note |
+| `POST` | `/api/v1/brain/note/rename` | `{ "path", "new_path" }` → `Note`. `409` if the target exists |
+| `DELETE` | `/api/v1/brain/note?path=` | `{ "deleted": true }` |
+| `GET` | `/api/v1/brain/graph?project=` | `{ "nodes": [{ "id", "title", "type", "project" }], "edges": [{ "source", "target" }] }` |
+| `GET` | `/api/v1/brain/search?q=&project=&limit=` | `{ "results": [{ "path", "title", "snippet", "score" }] }`, one result per note, `limit` 1 to 50 (default 10) |
+| `POST` | `/api/v1/brain/reindex` | Throw the search index away and rebuild it from the notes. `{ "notes": number }` |
 
-**Response:**
+### PUT /api/v1/brain/note
 
 ```json
 {
-  "documents": [
-    {
-      "document_id": "doc-abc123",
-      "filename": "report.pdf",
-      "status": "ready",
-      "created_at": "2024-01-15T10:00:00Z"
-    }
-  ]
+  "path": "context/gym.md",
+  "body": "# Gym\n\nThe membership costs 45 euros a month.\n",
+  "mtime": "1765648931000000000"
 }
 ```
+
+- Omit `mtime` to create a note. To update one, send back the `mtime` you
+  received when you read it: it is an opaque token.
+- If the file changed on disk since then, the answer is `409` and nothing is
+  written. Read the note again and retry.
+- `meta` is optional. When given it replaces the note's front matter, except
+  `id` and `created`, which NOVA keeps.
+- Anything in `body` that looks like a credential is replaced with
+  `[redacted]` before saving.
+- `profile.md` and `instructions.md` can be edited but not renamed or deleted.
+
+[Personalisation](/docs/personalisation) is these two notes, read and written
+through this endpoint.
+
+In the graph, a link resolves by path first, then by a file name that is
+unique in the vault; anything else is left out. With `project`, the graph
+holds that project's notes and the notes they link to, and every note of a
+project is joined to its `project.md`.
 
 ---
 
-### GET /api/v1/documents/{document_id}
+## Review panel
 
-Get details for a specific document.
+Contradictions between notes, and the user's rulings. See
+[Review panel](/docs/review).
 
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `document_id` | string | Document identifier |
-
-**Response:**
-
-```json
-{
-  "document_id": "doc-abc123",
-  "filename": "report.pdf",
-  "status": "ready",
-  "chunk_count": 42,
-  "created_at": "2024-01-15T10:00:00Z"
+```
+Review {
+  id, status: "open"|"resolved"|"dismissed", summary,
+  sources: [{ path, title, excerpt }], comment: string|null,
+  created_at, resolved_at: string|null
 }
 ```
 
----
-
-### DELETE /api/v1/documents/{document_id}
-
-Delete a document and its associated embeddings.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `document_id` | string | Document identifier |
-
-**Response:** `200 OK`
-
-```json
-{
-  "detail": "Document deleted"
-}
-```
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/brain/reviews?status=` | — | `{ "reviews": Review[], "open": number }`. `status` is `open`, `resolved` or `dismissed`; omitted lists all |
+| `POST` | `/api/v1/brain/reviews/{id}/resolve` | `{ "comment" }` | `Review`. Saves the comment as a note in `reviews/` |
+| `POST` | `/api/v1/brain/reviews/{id}/dismiss` | — | `Review` |
+| `POST` | `/api/v1/brain/reviews/scan` | — | `{ "started": bool }`. Checks the 200 most recently changed notes in the background; `false` if a scan is already running |
 
 ---
 
@@ -831,12 +880,13 @@ Health check endpoint. Returns the status of the API and its subsystems.
 
 ```json
 {
-  "status": "healthy",
+  "status": "ok",
+  "service": "nova-agent",
+  "version": "0.10.0",
   "subsystems": {
-    "ollama": "connected",
-    "database": "connected",
     "scheduler": "running",
-    "memory": "ready"
+    "memory": "ok",
+    "ollama": "connected"
   }
 }
 ```

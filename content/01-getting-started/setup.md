@@ -23,9 +23,10 @@ step make sense:
 | Piece | What it is | Where it comes from |
 |-------|------------|---------------------|
 | **Ollama** | The program that runs the AI models. It does the "thinking". | Installed on your Mac |
-| **The models** | The AI itself: one model to chat, one to understand your documents. | Downloaded through Ollama |
-| **nova-api** | NOVA's brain: the agent, its tools, memory and the API. Written in Python. | The `nova-api` repository |
+| **The models** | The AI itself: one model to chat, one to search your notes and documents. | Downloaded through Ollama |
+| **nova-api** | NOVA itself: the agent, its tools, its memory and the API. Written in Python. | The `nova-api` repository |
 | **nova-frontend** | The web page you chat in. Written in TypeScript. | The `nova-frontend` repository |
+| **The brain** | Everything NOVA remembers, as a folder of notes you can read. | Created by NOVA in `nova-sys`, next to the two repositories |
 
 Nothing leaves your computer unless you ask for it (a web search, a connected
 Gmail account): there is no NOVA server and no account to create.
@@ -92,20 +93,24 @@ OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 NOVA needs two models.
 
 **The embedding model** turns text into numbers so NOVA can find the right
-passages in documents you upload. It is small and required:
+notes and the right passages of your documents. It is small and required:
 
 ```bash
 ollama pull nomic-embed-text
 ```
 
 **The chat model** is the one that talks to you and decides which tools to
-use. Pick it by how much memory (RAM) your Mac has — Apple menu → About This
-Mac:
+use. NOVA chooses it for you from how much memory (RAM) your Mac has — Apple
+menu → About This Mac — but you have to download it:
 
-| Your Mac's memory | Suggested chat model | Download size |
-|-------------------|----------------------|---------------|
-| 16 GB | `qwen3:8b` | ~5 GB |
-| 24 GB or more | `qwen3:14b` | ~9 GB |
+| Your Mac's memory | Model NOVA will use | Download size |
+|-------------------|---------------------|---------------|
+| 8 GB | `qwen3:4b` | 2.5 GB |
+| 16 GB | `qwen3:8b` | 5.2 GB |
+| 24 GB | `qwen3:14b` | 9.3 GB |
+| 48 GB or more | `qwen3:30b` | 18.6 GB |
+
+Pull the one on your row, for example:
 
 ```bash
 ollama pull qwen3:8b
@@ -114,6 +119,7 @@ ollama pull qwen3:8b
 Bigger models answer better but need more memory and run slower. A model that
 does not fit in memory still works, but very slowly. You can switch model at
 any time from NOVA's settings, and download more models from there too.
+[Choosing a model](/docs/models) explains the choice and what was measured.
 
 **Check it worked:**
 
@@ -136,18 +142,17 @@ git clone https://github.com/nova-ai-sys/nova-api.git
 git clone https://github.com/nova-ai-sys/nova-frontend.git
 ```
 
-Then create NOVA's settings file from the example:
+That is all the preparation there is. **NOVA needs no settings file**: every
+setting has a default, and the model is chosen for your Mac.
+
+If you later want to change something — use a cloud model, add a web search
+key — you can do most of it from Settings in the interface. The rest goes in
+an optional file called `.env`; see the
+[configuration reference](/docs/configuration).
 
 ```bash
 cd nova-api
-cp -n .env.example .env
 ```
-
-**What `.env` is:** a plain-text file of settings NOVA reads when it starts —
-which model to use, where Ollama is, optional API keys. The defaults work; open
-it in any text editor if you want to look. Set `NOVA_MODEL_NAME` to the chat
-model you downloaded in step 2. (`cp -n` never overwrites an `.env` you
-already have.)
 
 Now choose **step 4a (Docker)** or **step 4b (natively)**.
 
@@ -197,8 +202,10 @@ Day-to-day commands, all from the `nova-api` folder:
 | `make down` | Stop NOVA. Your chats and settings are kept |
 | `make logs` | Watch what NOVA is doing; `Ctrl+C` to stop watching |
 
-Your chats, memory and connections are kept in the `data/` folder inside
-`nova-api`, so they survive stopping and rebuilding.
+Your chats, settings and connections are kept in the `data/` folder inside
+`nova-api`, and what NOVA remembers is kept in `nova-sys/brain`, next to
+`nova-api`. Both are folders on your Mac, not inside the containers, so they
+survive stopping and rebuilding.
 
 **From your phone:** on the same Wi-Fi, open `http://<your-mac's-address>:5173`.
 Find the address in System Settings → Wi-Fi → Details (for example
@@ -272,28 +279,55 @@ NOVA refuses to read anything outside that folder, even when asked. That is on
 purpose: NOVA reads web pages and emails other people wrote, and one of them
 could try to make it read your private files.
 
-To upload documents for NOVA to search (PDFs, notes), open `intelligence` in
-the sidebar instead — see [Memory](/docs/memory).
+That folder is for files you want NOVA to work on once. For documents NOVA
+should *know* — a contract, a manual, your notes — create a project and add
+them there instead. See [Projects and documents](/docs/projects).
 
-## Step 6. Optional extras
+## Step 6. See what NOVA remembers
+
+NOVA keeps its memory as plain notes in a folder called the brain. After your
+first few chats, have a look:
+
+```bash
+ls ~/dev/nova-sys/brain
+```
+
+You should see `profile.md`, `instructions.md` and a few folders. Open
+`profile.md` in any text editor: it is what NOVA knows about you, and you can
+change it. To tell NOVA how to behave, open **Personalisation** in the
+sidebar.
+
+- [The Brain](/docs/brain) explains the folder and how to open it in Obsidian.
+- [Memory across chats](/docs/memory) explains how NOVA uses it.
+- [Personalisation](/docs/personalisation) explains the two notes NOVA reads
+  in every chat.
+
+## Step 7. Optional extras
 
 - **Web search** works out of the box through DuckDuckGo. For better results,
   get a free key at https://tavily.com and set `TAVILY_API_KEY` in `.env`.
-- **Gmail, Outlook, calendars and GitHub:** sign in from the sidebar →
-  `connections`; the walkthrough is in [Connected Services](/docs/connections).
+- **Gmail, Outlook, calendars and GitHub:** open **Connections** in the
+  sidebar; the walkthrough is in [Connected services](/docs/connections).
   NOVA asks for your confirmation before it sends, creates or deletes anything.
+- **Automations:** have NOVA do something on a schedule — see
+  [Automations](/docs/scheduler).
 - **Cloud models:** to use OpenAI or Anthropic instead of Ollama, set the key in
   NOVA's settings.
 
-After changing `.env`, restart NOVA: `make down && make up` with Docker, or
-`Ctrl+C` and `make dev` natively.
+To create a `.env`, copy the example (`cp -n .env.example .env` in
+`nova-api`; `-n` never overwrites one you already have) and edit it. After
+changing `.env`, restart NOVA: `make down && make up` with Docker, or `Ctrl+C`
+and `make dev` natively.
 
-## Reference: settings in `.env`
+## Reference: the settings people change
+
+Every setting, with its default, is in the
+[configuration reference](/docs/configuration). These are the common ones:
 
 | Setting | Default | What it does |
 |---------|---------|--------------|
 | `NOVA_PROVIDER` | `ollama` | `ollama`, `openai` or `anthropic` |
-| `NOVA_MODEL_NAME` | see `.env.example` | Chat model (also selectable in the UI) |
+| `NOVA_MODEL_NAME` | chosen for your computer | Chat model (also selectable in the UI) |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Where Ollama is, when running natively |
 | `NOVA_NUM_CTX` | `16384` | How much conversation the model sees at once. Smaller values make it forget its tools |
 | `NOVA_REASONING` | _(model default)_ | Force thinking mode on or off for models that have one |
@@ -301,6 +335,7 @@ After changing `.env`, restart NOVA: `make down && make up` with Docker, or
 | `TAVILY_API_KEY` | _(none)_ | Better web search |
 | `CODE_EXEC_MODE` | `subprocess` | Where generated code runs: `sandbox`, `subprocess` or `disabled` (Docker always uses `sandbox`) |
 | `NOVA_WORKSPACE_DIR` | `~/NOVA` | The only folder the file tools may read |
+| `NOVA_SYS_DIR` | `nova-sys`, next to the repositories | The folder that holds the brain |
 | `NOVA_CONFIRM_ACTIONS` | `on` | Ask before sending, creating or deleting anything on a connected service |
 | `NOVA_PLANNER_GATE` | `on` | Skip the multi-agent planner for short, single-job messages |
 | `NOVA_PUBLIC_URL` | `http://localhost:5173` | Base URL for sign-in redirects of connected services |
@@ -312,7 +347,8 @@ Docker-only settings, read from `.env` or your shell:
 |---------|---------|--------------|
 | `NOVA_UI_PORT` | `5173` | Port of the chat page |
 | `NOVA_WORKSPACE` | `~/NOVA` | Folder shared with NOVA as its workspace (read-only) |
-| `NOVA_DATA_DIR` | `./data` | Where NOVA keeps chats, memory and connections |
+| `NOVA_DATA_DIR` | `./data` | Where NOVA keeps chats, settings and connections |
+| `NOVA_SYS_DIR` | `../nova-sys` | The folder that holds the brain |
 | `NOVA_DOCKER_OLLAMA_URL` | `http://host.docker.internal:11434` | Ollama, as seen from inside the container |
 
 For multi-agent budgets (`NOVA_TASK_MAX_*`) and connecting other agents
@@ -332,6 +368,7 @@ servers go in `mcp_servers.json` — see [MCP](/docs/mcp).
 | "outside the NOVA workspace" | Copy the file into `~/NOVA` |
 | "the code sandbox is not reachable" | `docker compose up -d sandbox` in `nova-api` |
 | Port 5173 is already in use | Another program uses it: stop it, or set `NOVA_UI_PORT=5174` |
-| `redirect_uri_mismatch` when connecting an account | `NOVA_PUBLIC_URL` must match the address registered with the provider |
+| NOVA does not remember anything between chats | Is `nomic-embed-text` pulled? Did the chat have at least four messages and a minute of quiet? See [Memory across chats](/docs/memory) |
+| `redirect_uri_mismatch` when connecting an account | `NOVA_PUBLIC_URL` must match the address registered with the provider — see [Connected services](/docs/connections) |
 
 More answers in the [FAQ](/docs/faq).
