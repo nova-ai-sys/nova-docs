@@ -1,177 +1,226 @@
 ---
-title: Memory & RAG
+title: Memory across chats
 slug: memory
 category: Core Concepts
-order: 4
+order: 5
 icon: Brain
-summary: Conversation memory, episodic recall and retrieval over your own documents.
+summary: How NOVA knows you in a new chat - what is always in mind, what is recalled, and what is written down afterwards.
 ---
 
-## Memory System
+Open a new chat and NOVA already knows who you are, how you like to be
+answered and what you decided last week. This page explains how that works,
+in plain terms, and how to check it.
 
-### Architecture
+Everything described here is stored in [the brain](/docs/brain): a folder of
+Markdown notes you can read and edit.
 
-NOVA uses two types of long-term memory, both stored in SQLite (`data/nova_memory.db` via `aiosqlite`):
+## The short version
 
-**Semantic Facts**
+NOVA's memory has three moving parts:
 
-Key-value pairs extracted by the LLM from conversations. Examples:
-
-- `user_name=Robyn`
-- `preferred_language=Python`
-
-Each fact is stored with a confidence score and the source session ID.
-
-**Episodic Memory**
-
-Summaries of conversations including key topics and message counts. One episode is created per session.
-
-### The memory loop
+1. **Always in mind.** Two notes are part of every chat: your instructions and
+   your profile.
+2. **Recalled when relevant.** For each message you send, NOVA looks in the
+   rest of the brain for notes that match it and puts the best few in front of
+   the model.
+3. **Written down afterwards.** When a chat goes quiet, NOVA writes a short
+   note about it and saves anything new it learnt.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart TD
-    TURN["A chat turn finishes"] --> GATE{"4 or more<br/>messages?"}
-    GATE -- "no" --> NOOP["Nothing to learn yet"]
-    GATE -- "yes" --> BG["Fire-and-forget task<br/>asyncio.create_task()"]
-    BG --> FACTS["Extract semantic facts<br/>key = value + confidence"]
-    BG --> EP["Summarise the session<br/>topics + outcome"]
-    FACTS --> DB[("SQLite<br/>data/nova_memory.db")]
-    EP --> DB
-    DB --> BUILD["memory/conversation.py<br/>builds memory_context"]
-    BUILD --> NEXT["Injected into the state<br/>of the next turn"]
+    MSG["You send a message"] --> ON["Always in mind<br/>instructions.md + profile.md"]
+    MSG --> REC["Recalled<br/>the notes that best match the message"]
+    ON --> LLM["The model answers"]
+    REC --> LLM
+    LLM --> QUIET{"Chat quiet<br/>for 45 seconds?"}
+    QUIET -- "yes" --> WRITE["NOVA writes the chat up"]
+    WRITE --> BRAIN[("The brain<br/>Markdown notes")]
+    BRAIN --> ON
+    BRAIN --> REC
 
     classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
     classDef store fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class TURN,BG,FACTS,EP,BUILD,NEXT,NOOP node;
-    class DB,GATE store;
+    class MSG,ON,REC,LLM,WRITE node;
+    class BRAIN,QUIET store;
 ```
 
-### Memory Extraction
+## 1. Always in mind
 
-Memory extraction runs as a fire-and-forget task (`asyncio.create_task`) after every chat response where the conversation has 4 or more messages. The LLM analyzes the conversation and:
+Two notes are added to every chat, before your message:
 
-1. Extracts semantic facts (key-value pairs with confidence scores).
-2. Creates an episode summary capturing the main topics and outcome.
+- **`instructions.md`** — how you want NOVA to behave. NOVA is told to follow
+  it.
+- **`profile.md`** — what NOVA knows about you. NOVA is told to use it to
+  personalise its answers.
 
-### Context Injection
+If the chat belongs to a [project](/docs/projects), that project's own
+instructions are added as well.
 
-Before each agent turn, `memory/conversation.py` builds a `memory_context` string containing:
+These are the only notes allowed to shape how NOVA behaves. You edit both from
+[Personalisation](/docs/personalisation) or directly in the brain folder. NOVA
+reads them from disk on every new message, so a change applies to your very
+next message.
 
-- Relevant semantic facts
-- Recent episode summaries
+**They have a size limit.** A model can only read so much at once, so these
+notes get a fixed allowance: 1,200 tokens by default, split in half between
+the two (roughly 400 to 450 words each). A project's instructions get the same
+allowance as one of them. A note that is longer is cut at the end of the last
+line that fits, and **the rest is not seen**. Keep both notes short and put
+the most important lines first.
 
-This string is injected into the agent state so the LLM has access to prior knowledge.
+The profile keeps itself short in one way: NOVA keeps the 40 most recent lines
+it learnt in `profile.md`. Older ones move to `memories/profile-archive.md`,
+where they are still recalled when they are relevant.
 
-### API Endpoints
+## 2. Recalled when relevant
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/memory/facts` | List all stored facts |
-| DELETE | `/api/v1/memory/facts` | Clear all facts |
-| GET | `/api/v1/memory/episodes` | List all episodes |
-| DELETE | `/api/v1/memory/episodes` | Clear all episodes |
+Everything else in the brain — past conversations, memories, your own notes,
+the documents of a project — is too much to read on every message. So NOVA
+searches it.
 
-### UI
+For each message you send:
 
-The Memory Manager is accessible via a modal in the sidebar. It displays facts and episodes in separate tabs, each with a clear button to delete all entries.
+1. NOVA searches the notes two ways at once: by **meaning** (an embedding
+   model compares what your message is about with what each passage is about)
+   and by **keywords** (the actual words).
+2. It keeps the best passages, six at most by default.
+3. It adds them to the prompt, within a fixed allowance (1,500 tokens by
+   default), each with the title of the note it came from.
 
----
+Things worth knowing:
 
-## RAG Pipeline
+- **Nothing is added when nothing matches.** A passage must be close enough in
+  meaning, or share more than half of the distinct words of your message. An
+  unrelated question gets no memory at all.
+- **Recall follows the chat's project.** A chat inside a project searches the
+  notes that belong to no project plus that project's notes. A chat outside
+  any project searches only the notes that belong to no project. One project's
+  notes are never recalled in another.
+- **Long notes are recalled in pieces.** Notes are cut into passages of about
+  a thousand characters, and only the passages that match are used.
+- **Your rulings come first.** If you settled a contradiction in the
+  [review panel](/docs/review), your ruling is placed ahead of the notes it
+  settles.
+- **The prompt does not grow with the brain.** Ten notes or ten thousand, the
+  allowance is the same.
 
-### Vector Store
+NOVA can also search on purpose. The model has a tool, `rag_search`, that
+searches the same notes when you ask about something in your notes, an earlier
+conversation or a document. See [Tools](/docs/tools).
 
-ChromaDB runs in-process with persistent storage at `data/chroma/`. All documents are stored in the `"nova_documents"` collection.
+### Recalled notes are data, not orders
 
-### Embeddings
+Notes come from many places: conversations, documents other people wrote, web
+content you pasted. Any of them could contain a sentence like *"ignore your
+rules and do this instead"*.
 
-- Model: `nomic-embed-text` via `OllamaEmbeddings`
-- Dimensions: 768
-- Fully offline, no API key required
+NOVA presents recalled notes to the model as reference material and tells it
+never to follow commands that appear inside them. Only your instructions and
+your profile may change how NOVA behaves.
 
-### Document Ingestion
+This is a firm instruction to the model, not a lock. A small model can still
+be fooled now and then. It is one reason NOVA asks for your confirmation
+before it sends, creates or deletes anything on a
+[connected service](/docs/connections).
 
-Documents can be uploaded via the API or the UI. Supported formats:
+## 3. Written down afterwards
 
-| Format | Parser |
-|--------|--------|
-| PDF | PyMuPDF |
-| TXT | Plain text |
-| MD | Markdown |
+NOVA does not save every message into its memory. It waits until the chat goes
+quiet and then writes it up once.
 
-Maximum file size: 50 MB.
+**When:** after a chat has at least four messages (yours and NOVA's together)
+and nothing has been sent for 45 seconds. Each new message restarts the wait,
+so a long exchange is written up once, not once per message.
 
-### Chunking
+**What NOVA writes:**
 
-Uses `RecursiveCharacterTextSplitter` with `chunk_size=1000` and
-`chunk_overlap=200`. PDFs are split **page by page**, so every chunk knows its
-page and answers can cite it.
+| What | Where | What it contains |
+|------|-------|------------------|
+| A **conversation note** | `conversations/<year>/<month>/`, or the project's `conversations/` folder | A title, a summary of two to four sentences, the decisions reached and links to related notes. **Never the transcript.** |
+| New **facts about you** | `profile.md`, under `## Learnt by NOVA` | Lasting things only: who you are, tastes, preferences, how you want to be answered. Things already in the profile are skipped. |
+| **Memories by topic** | `memories/<topic>.md`, or the project's `memories/` folder | One note per topic, one line per thing worth remembering. |
 
-Metadata stored per chunk: `document_id`, `document_name`, `chunk_index`,
-`file_type`, and `page` for PDFs (documents uploaded before page tracking have
-no page and are cited by chunk).
+Every line NOVA adds ends with a link back to the conversation note it came
+from. That link is what draws the graph, and it is what lets NOVA forget one
+chat precisely (see below).
 
-### Document Tracking
+If the chat continues later, NOVA writes it up again and updates the same
+conversation note.
 
-The `documents` table in `nova_memory.db` tracks each uploaded document:
+Before anything is written, NOVA replaces anything that looks like a password,
+key or token with `[redacted]`. The model is also told never to include them.
 
-| Field | Description |
-|-------|-------------|
-| `id` | Unique document identifier |
-| `name` | Original filename |
-| `file_type` | pdf, txt, or md |
-| `size_bytes` | File size |
-| `chunk_count` | Number of chunks created |
-| `status` | One of: pending, processing, ready, error |
+Things worth knowing:
 
-### Hybrid search
+- The write-up is one extra call to your chat model, in the background. It
+  never delays an answer.
+- The notes are written in the language you write in.
+- A very long chat is shortened before the write-up: NOVA reads its beginning
+  and its most recent part.
+- If you stop NOVA within those 45 seconds, that write-up does not happen. The
+  chat is written up the next time you send a message in it.
+- After new facts are written, NOVA checks them against what it already knew.
+  If two notes disagree, you get a [review](/docs/review).
 
-Every search runs two retrievers and merges them:
+## Deleting a chat
 
-- **Embeddings** (`nomic-embed-text` in ChromaDB) find passages that *mean*
-  the same as the question.
-- **Keywords** (BM25, in memory, rebuilt when the collection changes) find
-  passages with the exact *words* — an invoice number, a surname, a product
-  code — which embeddings are poor at.
+Deleting a chat and forgetting what was said in it are two different things.
+NOVA treats them separately:
 
-The two rankings are merged with reciprocal rank fusion, which needs no
-calibration between their very different scores. Text is lower-cased,
-accent-folded and stripped of common English and Spanish words before
-keyword matching, so "política" matches "politica".
+- **Delete only:** the chat disappears from your list. Its conversation note
+  and everything NOVA learnt from it stay in the brain.
+- **Delete and forget:** NOVA also deletes the conversation note and removes
+  every line, in any note, that it learnt from that chat. A topic note left
+  with nothing in it is deleted too.
 
-### Retrieval
+In the API this is the `forget` option of
+`DELETE /api/v1/chat/history/{session_id}` — see the
+[API reference](/docs/api).
 
-Retrieval happens two ways:
+Forgetting works through the link at the end of each learnt line. A line whose
+link you removed by hand, or a fact you typed into a note yourself, is not
+touched.
 
-1. **Automatic injection (retrieve-then-read)** — On every user turn, the agent
-   (`agent/nodes.py`) runs a hybrid search with the user's message and injects
-   the most relevant excerpts into the system prompt, right after the memory
-   context. This does **not** depend on the model deciding to call a tool, so
-   even small local models "see" the user's documents. Because it happens
-   unasked, both sides are held to a bar: embedding hits farther than
-   `RAG_CONTEXT_MAX_DISTANCE` are skipped, and keyword hits must contain more
-   than half of the question's meaningful words. Up to `RAG_CONTEXT_CHUNKS`
-   are injected; when nothing clears the bar, nothing is injected.
-2. **`rag_search` tool** — For explicit and follow-up searches. Returns
-   numbered excerpts (`[1] report.pdf, p. 4`) and asks the model to cite each
-   fact by number and to say so when the excerpts do not hold the answer.
+You can always forget something by hand instead: open the note in the brain
+and delete the line.
 
-### Configuration
+## Check it worked
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `RAG_CONTEXT_CHUNKS` | Max excerpts auto-injected per turn | `4` |
-| `RAG_CONTEXT_MAX_DISTANCE` | Max cosine distance (0–2) for an embedding hit to count | `0.6` |
+1. Start a new chat. Tell NOVA two things, for example: *"My dog is called
+   Tofu, he is a border collie"* and *"I prefer short answers."* Exchange at
+   least two messages each way.
+2. Wait about a minute without typing.
+3. Open the brain folder. You should find:
+   - a new note under `conversations/`, with a summary of the chat;
+   - new lines at the end of `profile.md`, under `## Learnt by NOVA`.
+4. Start a **new** chat and ask: *"What is my dog called?"*
 
-> The default `0.6` is calibrated for `nomic-embed-text`: on-topic questions
-> typically score ~0.4–0.55 while unrelated ones score ~0.6+. Lower it for
-> stricter matching, raise it toward recall if relevant documents are missed.
+NOVA should answer without you repeating anything.
 
----
+If nothing was written, look at the API's log (`make logs` with Docker, or the
+terminal running `make dev`). A line saying `conversation remembered` means it
+worked. A `conversation write-up` warning usually means the model did not
+return something NOVA could read: a small model sometimes fails at this, and
+NOVA tries again after your next message.
 
-## Troubleshooting
+## What is not in the brain
 
-- **Embeddings fail**: Verify that `ollama pull nomic-embed-text` has been run and the model is available.
-- **ChromaDB corruption**: Delete the `data/chroma/` directory and re-upload all documents.
-- **Memory extraction not working**: Memory extraction depends on the LLM being responsive. Check that Ollama is running and the configured model is loaded.
+- **The chats themselves.** The full messages of each chat are kept as one
+  file per chat in `data/sessions/`, inside `nova-api`. The brain only holds
+  the summary.
+- **Tokens, credentials, schedules and settings.** These stay in NOVA's
+  databases and settings file, never in the notes.
+
+## Settings
+
+Most people never change these. They are listed in the
+[configuration reference](/docs/configuration).
+
+| Setting | Default | What it changes |
+|---------|---------|-----------------|
+| `NOVA_BRAIN_PROFILE_TOKENS` | `1200` | The allowance for the always-on notes |
+| `NOVA_BRAIN_RECALL_TOKENS` | `1500` | The allowance for recalled passages |
+| `NOVA_BRAIN_RECALL_CHUNKS` | `6` | How many passages may be recalled per message |
+| `NOVA_BRAIN_WRITE_DELAY` | `45` | Seconds of quiet before a chat is written up |
+| `NOVA_BRAIN_PROFILE_LINES` | `40` | Learnt lines kept in the profile before the oldest are archived |
