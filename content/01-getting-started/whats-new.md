@@ -1,15 +1,120 @@
 ---
-title: What's new
+title: What's new in 1.0 Beta
 slug: whats-new
 category: Getting Started
 order: 5
 icon: Zap
-summary: What changed in the new NOVA, and what happens to your data when you upgrade.
+summary: NOVA 1.0 is a public beta - what works, what is still to come, what changed, and what happens to your data when you upgrade.
 ---
 
-This release changes how NOVA remembers. Everything else follows from that.
+**NOVA 1.0 is the first official release of NOVA, and it is a public beta.**
 
-## In one minute
+Everything NOVA does is there to use, on macOS, Windows and Linux. One thing
+is not switched on yet: **one-click sign-in to Google, Microsoft and GitHub**.
+The sign-in flows are built, but NOVA's own applications with those services
+are not registered yet, so in **Connections** each service says **Coming
+soon**. Until then NOVA works with everything on your computer and on the
+web, and people who can register an application of their own can connect a
+service today (see [Use your own app](/docs/connections#use-your-own-app)).
+Voice is not available either; it is next on the
+[roadmap](https://nova.robyn.es/roadmap).
+
+The app shows the beta beside its version, in the sidebar and in Settings →
+General → About. Versions in the beta are numbered `1.0.0-beta.1`,
+`1.0.0-beta.2` and so on; the badge goes away with 1.0.
+
+## What is new in 1.0 Beta
+
+### Routines and the inbox
+
+- **Automations are now routines** (*rutinas*), at **Routines** in the
+  sidebar. Ask for one in a chat and confirm the card, start from a template,
+  or describe it in a sentence. **Run now** tries one at once.
+- **An inbox for results.** Every finished run lands in **Inbox**, in full,
+  with an unread count in the sidebar. Open a result, continue it in a new
+  chat, or go to its routine.
+- **Told as it happens**: a soft chime, and system notifications if you turn
+  them on in Settings → General.
+
+[Routines and the inbox](/docs/scheduler)
+
+### Models
+
+- **Automatic model choice** (Ollama): simple messages go to a light model
+  and are answered sooner; files, projects, code and long tasks go to the
+  heavy one. Each reply says which model answered.
+- **Faster simple answers**: a simple message is answered in one model call,
+  and NOVA's instructions stay identical from turn to turn so Ollama can
+  reuse its cache.
+- **Reasoning kept apart.** A thinking model's reasoning is folded above the
+  reply (*Reasoned for 12.3 s*) instead of mixed into it.
+- **Memory given back**: Ollama unloads the model after five idle minutes.
+- **Google Gemini** joins OpenAI and Anthropic as a cloud provider.
+- **Settings → Models** shows the automatic choice only for Ollama, and no
+  temperature slider for Anthropic, whose newest models refuse one.
+
+[Choosing a model](/docs/models)
+
+### Memory
+
+- **Ask NOVA to remember, keep a file, or forget.** "Forget that…" removes the
+  matching lines and keeps them from coming back.
+- **Notes that say what NOVA actually did.** Each chat note has an *Actions*
+  list written from the tools that ran, with links; promises and guesses are
+  left out.
+- **Fewer, better reviews.** Only lasting facts are compared; a newer fact
+  replaces an older one without asking; two notes are asked about once; and
+  **Check again** clears out reviews that were not real conflicts.
+
+[The Brain](/docs/brain) · [Memory across chats](/docs/memory) ·
+[Review panel](/docs/review)
+
+### Helpers and services
+
+- **NOVA's helpers have faces.** In the run diagram each helper is a small
+  animated character whose mood follows its task, with NOVA as the sparkle at
+  the top.
+- **Plain words.** The step NOVA is on is shown as it happens (*Checking your
+  Google Calendar…*), and a finished reply folds it into *Used …*.
+- **Links, not ids**: events, emails, files and issues come back as links,
+  with dates in your time zone. Finding nothing is an answer, not a failure.
+- **Connections, redesigned**: one card per service, what NOVA can do with
+  each part of it, and which permissions you actually granted. Disconnecting
+  also asks the service to revoke NOVA's access, and tells you where to do it
+  yourself when it cannot.
+
+[Multi-agent](/docs/multi-agent) · [Connected services](/docs/connections)
+
+### Projects
+
+- **Remove several documents at once.**
+- **Browse Google Drive and import whole folders**, in the background, and
+  sync them again later.
+
+[Projects and documents](/docs/projects)
+
+### The app
+
+- **A new chat is the home page**, at `/`: open NOVA and type.
+- A softly moving glow behind the welcome, screens that fade into each other,
+  and long times shown as minutes and seconds. All motion stops when your
+  system asks for reduced motion.
+
+### Safer by default, and on Windows
+
+- NOVA answers **this computer only** unless you set `NOVA_ALLOW_LAN=true`.
+- **API keys are encrypted**, with the key in your system's keychain.
+- Agents on other machines need `NOVA_A2A_TOKEN`; programs on your own
+  computer need nothing.
+- Code NOVA writes runs in **macOS's own sandbox** on a Mac.
+- **No remote MCP server** is connected by default.
+- **Windows 10 and 11** are supported, step by step in the
+  [Setup Guide](/docs/setup).
+- NOVA's website has a [privacy policy](https://nova.robyn.es/privacy).
+
+[Configuration reference](/docs/configuration)
+
+## Compared with 0.x, in one minute
 
 | Before | Now | Read more |
 |--------|-----|-----------|
@@ -19,25 +124,17 @@ This release changes how NOVA remembers. Everything else follows from that.
 | One global knowledge base of uploaded files | Documents belong to a project. NOVA keeps their text as notes and never a copy of the file. Word, Excel, PowerPoint, CSV, Google Drive and OneDrive are supported as well as PDF and text | [Projects and documents](/docs/projects) |
 | The Intelligence panel | **Personalisation**: your initial prompt and your profile, both editable | [Personalisation](/docs/personalisation) |
 | Contradictory facts lived side by side | The **review panel** asks you which is right and remembers your ruling | [Review panel](/docs/review) |
-| Registering your own application with Google, Microsoft and GitHub before any sign-in | Sign-in flows that need no secret. See the note below about this release | [Connected services](/docs/connections) |
-| Automations written as cron expressions | Automations described as a plain schedule: once, daily, weekly, monthly or every so often | [Automations](/docs/scheduler) |
-| One fixed default model | A refreshed catalogue, a default chosen for your computer's memory, and a mark on the models that fit | [Choosing a model](/docs/models) |
+| Registering your own application with Google, Microsoft and GitHub before any sign-in | Sign-in flows that need no secret, switched on in a later release (see above) | [Connected services](/docs/connections) |
+| Automations written as cron expressions | **Routines** described as a plain schedule — once, daily, weekly, monthly or every so often — with every result in an **inbox** | [Routines and the inbox](/docs/scheduler) |
+| One fixed default model | A refreshed catalogue, a default chosen for your computer's memory, a mark on the models that fit, and an optional automatic choice between a light and a heavy model | [Choosing a model](/docs/models) |
 | A long `.env` file to fill in | NOVA runs without one. Six settings cover most needs | [Configuration reference](/docs/configuration) |
 | Reachable from the whole home network, keys stored in plain text next to the data | **Safer defaults**: this computer only unless you opt in, API keys encrypted, the encryption key in your keychain, generated code sandboxed on a Mac, no remote MCP server, A2A behind a token, disconnect revokes access | [Configuration reference](/docs/configuration) |
 
 The interface was redesigned as well: light and dark themes and a sidebar on
-the left with Chat, Projects, Brain, Automations, Connections, Personalisation
-and Settings.
+the left with Chat, Projects, Brain, Review, Inbox, Routines, Connections,
+Personalisation and Settings.
 
-Two honest notes about this release:
-
-- **One-click sign-in is built but not switched on by default.** The flows are
-  in place, but this release ships without NOVA's own registered client ids.
-  Until those are published you still set a client id once — see
-  [Connected services](/docs/connections).
-- **Voice is not available.** It is the next thing on the roadmap.
-
-## Upgrading from an older version
+## Upgrading from 0.x
 
 **Security changes you may notice.** Nothing to do for most people; your
 settings, keys and connections carry over.

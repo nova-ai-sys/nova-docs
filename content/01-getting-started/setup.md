@@ -7,6 +7,11 @@ icon: Rocket
 summary: Run NOVA on your own computer from scratch, step by step, with what each step does and how to check it worked.
 ---
 
+> **NOVA 1.0 is a public beta.** Everything in this guide works. One-click
+> sign-in to Google, Microsoft and GitHub is not switched on yet, so those
+> services say *Coming soon* in Connections. See
+> [What's new in 1.0 Beta](/docs/whats-new).
+
 This guide takes you from a computer with nothing installed to NOVA answering
 in your browser. It assumes no previous experience with Ollama, Python tooling
 or Node.js: every step says what it does, why NOVA needs it, and how to check

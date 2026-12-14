@@ -12,13 +12,32 @@ guide that covers it in full.
 
 ---
 
+## NOVA 1.0 Beta
+
+### Why is NOVA 1.0 a beta?
+
+Because one piece is missing: one-click sign-in to Google, Microsoft and
+GitHub. The flows are built, but NOVA's own applications with those services
+are not registered yet, so Connections shows them as **Coming soon**.
+Everything else — chat, the brain, projects and documents, routines and the
+inbox, the helper agents, local and cloud models — is there to use. See
+[What's new](/docs/whats-new).
+
+### What happens to my data when the beta ends?
+
+Nothing. The beta is about what is finished, not about where your data lives:
+it stays on your computer, in the same folders, and later versions carry it
+over.
+
+---
+
 ## Models & providers
 
 ### Do I need an API key to use NOVA?
 
 No. By default NOVA runs a local model through Ollama, so there is nothing to
 pay for and nothing to sign up to. API keys are only needed if you switch the
-provider to OpenAI or Anthropic, or if you want [Tavily](/docs/web-search) web
+provider to OpenAI, Anthropic or Google Gemini, or if you want [Tavily](/docs/web-search) web
 search instead of the DuckDuckGo fallback.
 
 ### Which model should I use?
@@ -29,11 +48,30 @@ which models fit. Tool calling is the part small models struggle with — if the
 agent gets tool arguments or dates wrong, keep reasoning on or move up a size.
 [Choosing a model](/docs/models) has the table and what was measured.
 
-### Can I use OpenAI or Anthropic instead of Ollama?
+### Can I use OpenAI, Anthropic or Gemini instead of Ollama?
 
-Yes. Set `NOVA_PROVIDER=openai` or `anthropic` (or switch it in the settings
-panel) and provide the matching API key. The graph, tools, memory and
+Yes. Set `NOVA_PROVIDER=openai`, `anthropic` or `gemini` (or switch it in
+Settings → Models) and provide the matching API key. The graph, tools, memory and
 connections are unchanged — only the model behind them differs.
+
+### Can simple questions be answered faster?
+
+Yes. Turn on **Settings → Models → Choose the model automatically** and NOVA
+sends simple messages to a small, fast model and everything else to your main
+one. Under each reply it shows which model answered. Ollama only. See
+[Choosing a model](/docs/models#choose-the-model-automatically).
+
+### Why is the first answer after a break slower?
+
+Ollama unloads the model after five idle minutes to give your computer its
+memory back, and the next message loads it again. `NOVA_KEEP_ALIVE` changes
+the wait. See [Choosing a model](/docs/models).
+
+### What is the folded "Reasoning" above some replies?
+
+What a thinking model worked out before it answered. NOVA keeps it apart from
+the answer and folds it away; open it if you want to see how the model got
+there. `NOVA_REASONING=false` turns thinking off — faster, less careful.
 
 ### Is my data really private?
 
@@ -54,6 +92,10 @@ cloud model, your profile, your instructions and the notes recalled for each
 message are sent to that provider as part of the prompt. See
 [The Brain](/docs/brain).
 
+The [privacy policy](https://nova.robyn.es/privacy) on NOVA's website says the
+same in full: what the website and the app do with data, and what never
+reaches the maintainer.
+
 ---
 
 ## Connected services
@@ -63,9 +105,11 @@ See [Connected Services](/docs/connections) for the full guide.
 ### Do I have to register an app before connecting my Google account?
 
 NOVA signs in with flows that need no client secret, so a sign-in only needs a
-client **id**. This release does not ship NOVA's own ids yet, so for now you
-set one id per service once, or use an application of your own.
-[Connected services](/docs/connections) walks through both.
+client **id**. This beta does not ship NOVA's own ids yet, so the services show
+**Coming soon**. If you can register an application yourself, one line in
+`.env` per service makes it available now —
+[Use your own app](/docs/connections#use-your-own-app) walks through it.
+Otherwise, wait for the release that switches one-click sign-in on.
 
 ### Where are my sign-in tokens stored?
 
@@ -133,9 +177,11 @@ about it. All of it is Markdown you can read and edit — see
 
 ### How do I make NOVA forget something?
 
-Open the note in the brain and delete the line. To forget a whole chat, delete
-it and choose to forget what NOVA learnt from it. See
-[Memory across chats](/docs/memory).
+Ask it: *"forget that I live in Valencia."* NOVA finds the matching lines in
+the brain, removes them and makes sure a later write-up does not bring them
+back. You can also open the note and delete the line yourself, or delete a
+chat and choose to forget what NOVA learnt from it. See
+[The Brain](/docs/brain#ask-nova-to-remember-or-forget).
 
 ### Do I need Obsidian?
 
@@ -184,7 +230,9 @@ it?" across four agents is pure overhead, so the planner is allowed to decline,
 and a plan of fewer than two tasks counts as declining — the turn then runs on
 the single-agent graph, with the context from the brain that the workers
 deliberately do not carry. When it does split, the chat shows the task graph
-live: which agent is working, which tool it is calling, what each one cost.
+live: each helper at work, what it is doing in plain words, what each one
+cost. With automatic model choice on, a simple message skips the planner
+altogether.
 
 ### Where do I report a bug or follow development?
 
