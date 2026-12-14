@@ -56,7 +56,7 @@ Everything below is optional.
 | `NOVA_TEMPERATURE` | `0.7` | How varied the answers are. Lower is more predictable. Not sent to Anthropic models. |
 | `NOVA_NUM_CTX` | `16384` | The context size asked of Ollama, in tokens. Smaller values make the model lose its instructions and tools. Lower it only if memory is tight. |
 | `NOVA_REASONING` | _(the model's own default)_ | `true` forces thinking on, `false` turns it off, for models that can think (`qwen3`, `deepseek-r1`). See [Choosing a model](/docs/models). |
-| `NOVA_KEEP_ALIVE` | `-1` | Seconds Ollama keeps the model loaded after an answer. `-1` keeps it loaded. |
+| `NOVA_KEEP_ALIVE` | `300` | Seconds Ollama keeps the model loaded after an answer; then it frees the memory and the next message loads it again. `-1` keeps it loaded. |
 | `NOVA_LLM_TIMEOUT` | `120` | Seconds NOVA waits for the model before giving up. |
 | `NOVA_OPENAI_BASE_URL` | `https://api.openai.com/v1` | The OpenAI endpoint. Change it only to use a proxy or a compatible gateway. |
 | `NOVA_ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | The Anthropic endpoint. Same remark. |
