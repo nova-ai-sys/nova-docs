@@ -12,6 +12,12 @@ with your repositories, in Google, Microsoft and GitHub. You sign in once from
 **Connections** in the sidebar, and NOVA keeps the sign-in until you
 disconnect.
 
+> **In the NOVA 1.0 public beta, one-click sign-in is coming soon.** The sign-in
+> flows are built, but NOVA's own applications with Google, Microsoft and
+> GitHub are not registered yet, so each service shows **Coming soon** in
+> Connections. If you are comfortable registering an application yourself,
+> [Use your own app](#use-your-own-app) makes a service available today.
+
 ## What this gives you
 
 | Service | Surfaces | What the agent can do |
@@ -72,16 +78,32 @@ visible in every sign-in address.
 
 **NOVA does not ship its own client ids yet.** The flows are in place, but the
 applications they belong to have not been registered, so a fresh install has
-no id to sign in with. Until they are published, each service shows that it
-needs setting up, and you give NOVA an id once. That is
-[Use your own app](#use-your-own-app) below.
+no id to sign in with. Until they are published, each service's card says
+**Coming soon** — *Signing in to Google from NOVA is on its way* — and has no
+sign-in button. If you ask for something in a chat that needs the service,
+NOVA's connect card says the same instead of offering a sign-in.
 
-Once a service has an id — yours, or NOVA's own in a later release — signing
-in is the short path described next.
+Once a service has an id — NOVA's own in a later release, or yours today
+through [Use your own app](#use-your-own-app) — signing in is the short path
+described next.
 
 ## Sign in
 
-Open **Connections** in the sidebar. Each service shows one of three states.
+Open **Connections** in the sidebar. There is one card per service — Google,
+Microsoft and GitHub — and each says **Connected**, **Not connected** or
+**Coming soon**.
+
+Each card lists what NOVA can do with the service: for Google, *read, search
+and send your email* in Gmail, *see your agenda, add and change events* in
+Google Calendar, *find and work with files* in Drive, Docs and Sheets. Once you
+are connected, each line says whether you allowed it: NOVA works it out from
+the permissions the service actually granted. If you unticked one on the
+service's permission page, the card says *You did not allow …* and how to fix
+it: reconnect and allow it.
+
+When a sign-in succeeds, the card plays a short check mark once and the
+service shows the account you signed in as. A connected card has
+**Reconnect** and **Disconnect**.
 
 ### Google and Microsoft
 
@@ -110,7 +132,7 @@ exchange stays inside NOVA.
 
 ### Check it worked
 
-- The service shows your account instead of a sign-in button.
+- The card says **Connected** and *Signed in as* your account.
 - Ask NOVA something only that service can answer: *"What is on my calendar
   tomorrow?"* or *"List my open issues."*
 - From a terminal, `curl http://localhost:5173/api/v1/connections` lists each
@@ -119,7 +141,8 @@ exchange stays inside NOVA.
 ### Disconnect
 
 Disconnecting first asks the service to take NOVA's permission away, then
-deletes NOVA's copy of the tokens, whatever the service answered:
+deletes NOVA's copy of the tokens, whatever the service answered. The
+confirmation says so before you choose:
 
 - **Google** revokes it.
 - **GitHub** revokes it when you signed in through your own app, which has a
@@ -127,24 +150,31 @@ deletes NOVA's copy of the tokens, whatever the service answered:
   needs one to revoke.
 - **Microsoft** has no way for NOVA to revoke it.
 
-When the service does not confirm, the card says so and links the page where
-you remove NOVA yourself:
+When the service confirms, NOVA tells you the service is disconnected and its
+access removed. When it does not — always for Microsoft and for NOVA's built-in
+GitHub sign-in — the card keeps a note: *NOVA's access was deleted from this
+computer, but the service still lists NOVA as allowed*, with a link to the page
+where you remove it yourself:
 [Google account permissions](https://myaccount.google.com/permissions),
-[Microsoft app consent](https://account.live.com/consent/Manage) (for a work
-account, [My Apps](https://myapplications.microsoft.com)) or
-[GitHub authorized apps](https://github.com/settings/apps/authorizations).
+[Microsoft app consent](https://account.live.com/consent/Manage) or
+[GitHub authorized apps](https://github.com/settings/apps/authorizations). For
+a Microsoft work or school account, the page is
+[My Apps](https://myapplications.microsoft.com).
 
 ## Use your own app
 
-This is the advanced path. You need it when a service says it needs setting
-up, or when you want sign-ins to go through an application you control.
+This is the advanced path, for people at ease with a developer console. In
+this beta it is the only way to connect a service that says **Coming soon**,
+and it is also how you make sign-ins go through an application you control.
 
-There are two kinds of application you can register. Pick one per service.
+The interface no longer has a form for this: you set it in `.env` in the
+`nova-api` folder and restart NOVA. There are two kinds of application you can
+register. Pick one per service.
 
 | | A. Public client (recommended) | B. Application with a secret |
 |---|---|---|
 | **What you give NOVA** | A client id | A client id and a client secret |
-| **Where** | One line in `.env` | The setup form in Connections, stored encrypted |
+| **Where** | One line in `.env` | Two lines in `.env` |
 | **How you then sign in** | As described under [Sign in](#sign-in) | A browser sign-in for all three services, GitHub included |
 
 Whichever you choose, the address the provider sends you back to is always:
@@ -156,8 +186,8 @@ Whichever you choose, the address the provider sends you back to is always:
 With the default settings that is, for example,
 `http://localhost:5173/api/v1/connections/google/callback`. `NOVA_PUBLIC_URL`
 must be the address you open NOVA at; change it in `.env` if you use another
-port or a domain. The Connections panel shows the exact address for each
-service.
+port or a domain. `GET /api/v1/connections` also returns each service's
+exact address, as `redirect_uri`.
 
 ### A. Public client: an id in `.env`
 
@@ -226,31 +256,29 @@ its short name lets NOVA link you to that page.
 
 ### B. An application with a secret
 
-This is the setup form older versions used as the main path. It still works
-and it takes priority when present.
+This is what older versions asked of everyone. It still works and it takes
+priority when present.
 
 1. Register a **web** application with the provider and give it the return
    address shown above: a *Web application* client at Google, the *Web*
    platform with a client secret at Microsoft, a GitHub App or OAuth App at
    GitHub.
-2. In **Connections**, open the service's application setup and enter the
-   client id and the client secret. For Microsoft you can also set the tenant.
-3. Save. The values are stored encrypted in NOVA's database and apply at once,
-   with no restart.
+2. Put both values in `.env`: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`,
+   and the same for `MICROSOFT_` and `GITHUB_`. Both values of a pair must be
+   set.
+3. Restart NOVA.
 
-For GitHub the form can also register a GitHub App for you: NOVA sends GitHub
-the configuration, you confirm on GitHub, and the credentials come back on
-their own. The app name must be unique across GitHub.
-
-For scripted installs the same pairs can be given as environment variables
-(`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and the same for `MICROSOFT_`
-and `GITHUB_`). Both values of a pair must be set.
+Older versions had a setup form in Connections for this, which stored the pair
+encrypted in NOVA's database. The form is gone; an application saved through
+it keeps working, and the endpoints behind it are still in the
+[API](/docs/api) for scripts.
 
 ### Which one NOVA uses
 
 For each service, the first of these that exists:
 
-1. an application saved in the Connections setup form;
+1. an application saved through the old setup form or the credentials
+   endpoint;
 2. the `*_CLIENT_ID` and `*_CLIENT_SECRET` pair from the environment;
 3. the public client id (`NOVA_*_CLIENT_ID`, or NOVA's own once it ships).
 
@@ -264,8 +292,8 @@ Every setting named here is listed in the
 ## Where your tokens are kept
 
 - **Encrypted, in a local database**: `data/nova_connections.db` inside
-  `nova-api`. Client secrets you saved in the setup form are encrypted the
-  same way and are never sent to the browser.
+  `nova-api`. Client secrets saved through the old setup form are encrypted
+  the same way and are never sent to the browser.
 - **The key** is `NOVA_ENCRYPTION_KEY`. If you do not set one, NOVA creates a
   key once and keeps it in your system's keychain, or in a key file outside
   `data/` — never next to the tokens. A key from an older version, in
@@ -286,7 +314,8 @@ instead of improvising.
 
 | What you see | Cause and fix |
 |--------------|---------------|
-| A service says it needs setting up | There is no client id for it. This release ships none of its own: see [Use your own app](#use-your-own-app). |
+| A service says **Coming soon** | There is no client id for it. This beta ships none of its own: see [Use your own app](#use-your-own-app), or wait for a release that does. |
+| The card says *You did not allow …* | You unticked that permission when you signed in. Choose **Reconnect** and allow it. |
 | `redirect_uri_mismatch` | The address registered with the provider differs from `{NOVA_PUBLIC_URL}/api/v1/connections/{provider}/callback`. They must match character for character, including `http` or `https` and the port. |
 | The sign-in window never opens | The browser blocked the pop-up. Allow pop-ups for NOVA's address. |
 | "This authorization link has expired" | A sign-in must be finished within ten minutes, and restarting NOVA in the middle cancels it. Start again. |
