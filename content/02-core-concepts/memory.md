@@ -93,9 +93,11 @@ Things worth knowing:
   notes are never recalled in another.
 - **Long notes are recalled in pieces.** Notes are cut into passages of about
   a thousand characters, and only the passages that match are used.
-- **Your rulings come first.** If you settled a contradiction in the
+- **Rulings come first.** If you settled a contradiction in the
   [review panel](/docs/review), your ruling is placed ahead of the notes it
-  settles.
+  settles. So is a ruling NOVA made on its own when one fact simply replaced
+  an older one; it is marked as newer information rather than as your
+  answer.
 - **The prompt does not grow with the brain.** Ten notes or ten thousand, the
   allowance is the same.
 
@@ -123,15 +125,15 @@ before it sends, creates or deletes anything on a
 NOVA does not save every message into its memory. It waits until the chat goes
 quiet and then writes it up once.
 
-**When:** after a chat has at least four messages (yours and NOVA's together)
-and nothing has been sent for 45 seconds. Each new message restarts the wait,
+**When:** after a chat has at least one exchange (your message and NOVA's
+answer) and nothing has been sent for 45 seconds. Each new message restarts the wait,
 so a long exchange is written up once, not once per message.
 
 **What NOVA writes:**
 
 | What | Where | What it contains |
 |------|-------|------------------|
-| A **conversation note** | `conversations/<year>/<month>/`, or the project's `conversations/` folder | A title, a summary of two to four sentences, the decisions reached and links to related notes. **Never the transcript.** |
+| A **conversation note** | `conversations/<year>/<month>/`, or the project's `conversations/` folder | A title, a summary of two to four sentences, what NOVA actually did (`## Actions`), the decisions reached and links to related notes. **Never the transcript.** |
 | New **facts about you** | `profile.md`, under `## Learnt by NOVA` | Lasting things only: who you are, tastes, preferences, how you want to be answered. Things already in the profile are skipped. |
 | **Memories by topic** | `memories/<topic>.md`, or the project's `memories/` folder | One note per topic, one line per thing worth remembering. |
 
@@ -139,8 +141,23 @@ Every line NOVA adds ends with a link back to the conversation note it came
 from. That link is what draws the graph, and it is what lets NOVA forget one
 chat precisely (see below).
 
+**Only what really happened.** The write-up is grounded in what NOVA did, not
+in what it said it would do:
+
+- The `## Actions` list is built by NOVA's code from the tools that ran, not
+  written by the model. A card you cancelled or never answered is listed as
+  not done; a failed attempt as *nothing changed*. Look-ups are not listed.
+- Promises and plans ("I will remind you on Friday") are left out of the
+  summary, and so are empty decisions ("no decision was made").
+- A fact is kept only if you said it, or a tool or a web search returned it in
+  that chat. Facts from a tool or the web are marked *(verified with a tool)*
+  or *(verified on the web)*. Things the model merely knew or guessed are
+  dropped.
+
 If the chat continues later, NOVA writes it up again and updates the same
-conversation note.
+conversation note. The same happens when you confirm or cancel a card in it,
+so the note says what finally became of the action. Notes you add below the
+note's marker line are kept — see [The Brain](/docs/brain#editing-notes-outside-nova).
 
 Before anything is written, NOVA replaces anything that looks like a password,
 key or token with `[redacted]`. The model is also told never to include them.
@@ -154,8 +171,10 @@ Things worth knowing:
   and its most recent part.
 - If you stop NOVA within those 45 seconds, that write-up does not happen. The
   chat is written up the next time you send a message in it.
-- After new facts are written, NOVA checks them against what it already knew.
-  If two notes disagree, you get a [review](/docs/review).
+- After new facts are written to your profile or a topic note, NOVA checks
+  them against the lasting facts it already knew. If two disagree, you get a
+  [review](/docs/review); if one simply replaces the other ("we moved in
+  March"), NOVA keeps the newer one on its own.
 
 ## Deleting a chat
 
@@ -176,14 +195,20 @@ Forgetting works through the link at the end of each learnt line. A line whose
 link you removed by hand, or a fact you typed into a note yourself, is not
 touched.
 
-You can always forget something by hand instead: open the note in the brain
-and delete the line.
+You can also forget one thing without deleting any chat: tell NOVA *"forget
+that…"* in a chat. It finds the matching lines anywhere in the brain — your
+profile, its memories, chat notes, even lines you typed yourself — removes
+them, and keeps a fingerprint so a later write-up does not bring them back.
+Facts you asked it to remember ("remember that…") have no link to a chat, so
+this is how they are forgotten. See
+[The Brain](/docs/brain#ask-nova-to-remember-or-forget).
+
+Or by hand: open the note in the brain and delete the line.
 
 ## Check it worked
 
 1. Start a new chat. Tell NOVA two things, for example: *"My dog is called
-   Tofu, he is a border collie"* and *"I prefer short answers."* Exchange at
-   least two messages each way.
+   Tofu, he is a border collie"* and *"I prefer short answers."*
 2. Wait about a minute without typing.
 3. Open the brain folder. You should find:
    - a new note under `conversations/`, with a summary of the chat;

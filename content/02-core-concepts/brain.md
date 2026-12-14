@@ -81,15 +81,16 @@ brain/
 ├── profile.md          what NOVA knows about you
 ├── instructions.md     how you want NOVA to behave
 ├── memories/           one note per topic NOVA has learnt about
-├── conversations/      one note per chat: summary and decisions
+├── conversations/      one note per chat: summary, actions and decisions
 ├── projects/           one folder per project
 │   └── tax-return/
 │       ├── project.md      the project's own instructions
 │       ├── documents/      the text of the documents you added
 │       ├── conversations/  notes of the chats in this project
-│       └── memories/       what NOVA learnt in this project
-├── context/            your own notes, for anything you want NOVA to know
-└── reviews/            your rulings on contradictions
+│       ├── memories/       what NOVA learnt in this project
+│       └── notes/          files you asked NOVA to keep, in this project
+├── context/            your own notes, and files you asked NOVA to keep
+└── reviews/            rulings on contradictions: yours, and NOVA's on newer facts
 ```
 
 | Path | What it holds | Who writes it |
@@ -97,10 +98,10 @@ brain/
 | `profile.md` | Who you are, your tastes and preferences. NOVA reads it in every chat. | You, and NOVA: it adds what it learns under the heading `## Learnt by NOVA`. |
 | `instructions.md` | How NOVA should behave: tone, language, length of answers. NOVA follows it in every chat. | You. See [Personalisation](/docs/personalisation). |
 | `memories/` | One note per topic, for example `lisbon-trip.md`. Each line is one thing worth remembering, with a link to the conversation it came from. | NOVA. You can edit them. |
-| `conversations/` | One note per chat, filed by year and month (`conversations/2026/12/`). It holds a title, a short summary, the decisions reached and links to related notes. It never holds the transcript. | NOVA. |
+| `conversations/` | One note per chat, filed by year and month (`conversations/2026/12/`). It holds a title, a short summary, what NOVA actually did (`## Actions`), the decisions reached and links to related notes. It never holds the transcript. | NOVA, and you below the marker line. |
 | `projects/<name>/` | Everything that belongs to one project. See [Projects and documents](/docs/projects). | NOVA and you. |
-| `context/` | A place for notes you write yourself: reference material, lists, anything. NOVA does not write here on its own. | You. |
-| `reviews/` | One note for each contradiction you settled in the [review panel](/docs/review). | NOVA, from your comment. |
+| `context/` | A place for notes you write yourself: reference material, lists, anything. When you ask NOVA to keep a file you attached to a chat, its text is saved here too (in a project, under `projects/<name>/notes/`). | You, and NOVA when you ask. |
+| `reviews/` | One note for each contradiction settled in the [review panel](/docs/review): yours, written from your comment, and `auto-…` notes where NOVA kept the newer of two facts on its own. | NOVA. |
 
 Two notes cannot be renamed or deleted through NOVA: `profile.md` and
 `instructions.md`. NOVA recreates them, empty, if they are missing.
@@ -124,6 +125,10 @@ title: Planning the Lisbon trip
 
 We compared flight dates and chose the first week of March.
 
+## Actions
+
+- Created [Flight to Lisbon](https://calendar.google.com/…) in Google Calendar on Wed 3 Mar 2027, 07:15
+
 ## Decisions
 
 - Fly out on 3 March and return on 9 March.
@@ -131,7 +136,24 @@ We compared flight dates and chose the first week of March.
 ## Related
 
 - [[memories/lisbon-trip|lisbon-trip]]
+
+%% NOVA writes the summary above. Notes you add below this line are kept. %%
 ```
+
+**Actions are what NOVA actually did, not what it said.** The `## Actions`
+section is written by NOVA's code from the tools that ran in the chat, not by
+the model: one line per thing that changed something (an event created, an
+email sent, a routine set up), with a link to it when there is one and dates
+in your time zone. A card you cancelled, or never answered, is listed as *not
+done*; a failed attempt says *nothing changed*. Things NOVA only looked up are
+not listed. The summary is held to the same rule: promises and plans ("I will
+send it tomorrow") are left out, and a fact NOVA learnt is kept only if you
+said it or a tool or web search actually returned it. When you confirm or
+cancel a card later, the note is written again to say so.
+
+The `%% … %%` line is an Obsidian comment, hidden in the reading view. It
+marks where NOVA's part ends: see
+[Editing notes outside NOVA](#editing-notes-outside-nova).
 
 - `type` is one of `profile`, `instructions`, `memory`, `conversation`,
   `project`, `document`, `context`, `resolution` or `note`.
@@ -205,28 +227,65 @@ What NOVA does when you both touch the same note:
 
 Two things to know:
 
-- **A conversation note is written again each time its chat continues.** If
-  you add your own remarks to a note under `conversations/`, they are replaced
-  the next time NOVA writes that chat up. Put remarks you want to keep in a
-  separate note and link to the conversation.
-- **The lines NOVA learnt end with a link**, such as
+- **A conversation note is written again each time its chat continues.**
+  Write your own remarks **below the marker line**
+  (`%% NOVA writes the summary above… %%`): they are kept. If you edit NOVA's
+  summary itself, your version stands, and NOVA only keeps the note's links
+  and details up to date.
+- **The lines NOVA learnt from a chat end with a link**, such as
   `([[conversations/2026/12/…|source]])`. That link is how NOVA can later
   forget exactly what it learnt from one chat. If you remove the link, the
-  line stays when the chat is forgotten.
+  line stays when the chat is forgotten. A fact you asked NOVA to remember
+  ("remember that…") has no link: it belongs to no chat.
 
 Only `.md` files count as notes. Hidden folders (their names start with a dot)
 and symbolic links are ignored.
+
+## Ask NOVA to remember or forget
+
+You do not have to open the folder to change what NOVA knows. Say it in a
+chat:
+
+- **"Remember that I am vegetarian."** NOVA adds the sentence to `profile.md`,
+  under `## Learnt by NOVA`, and says so. If it already knew, it says that
+  instead.
+- **"Keep this file in your memory"**, with a file attached to the message.
+  NOVA saves the text it read from the file as a note in `context/` (inside a
+  project, in `projects/<name>/notes/`), so later chats can recall it.
+- **"Forget that I live in Valencia."** NOVA first looks for the lines and
+  notes that match — in your profile, its memories, the chat notes, files it
+  kept and your own notes, outside other projects — and then deletes the ones
+  that are about what you asked. It tells you how many lines it removed, and
+  from how many notes. A whole note it kept for you can go in one step.
+
+NOVA only says something is saved or forgotten when it really was. Forgetting
+removes the lines from the brain, not from chats you can still scroll back
+through: delete the chat too if you want the words gone. Documents of a
+project and the project's own note are not touched this way; remove a
+document from the project instead.
+
+**A forgotten thing stays forgotten.** NOVA keeps a fingerprint of each line it
+removed — never the text — in `nova-sys/.index/forgotten.json`. When it
+writes up a chat later, even an old one that mentioned it, a fact or action
+line that comes out the same is left out. The fingerprint matches the line,
+not its meaning: if the same thing comes back in other words, ask again.
+
+These requests work in a chat with you. A routine, or another agent sending
+NOVA a task, cannot save or forget anything.
 
 ## The search index is disposable
 
 To find notes quickly NOVA keeps an index in `nova-sys/.index`, outside the
 vault so Obsidian never shows it. The index is built from the notes and from
-nothing else. You can delete it at any time and lose nothing.
+nothing else, with one exception: `forgotten.json`, the fingerprints of what
+you asked NOVA to forget (see [above](#ask-nova-to-remember-or-forget)). You can delete the rest at any time and
+lose nothing; delete `forgotten.json` and NOVA may learn those things again
+from old chats.
 
 - NOVA keeps the index up to date on its own: it compares each file with what
   it indexed last and re-reads only the files that changed.
-- To rebuild it from scratch, stop NOVA, delete the `nova-sys/.index` folder
-  and start NOVA again. The same can be asked of a running NOVA with
+- To rebuild it from scratch, stop NOVA, delete everything in
+  `nova-sys/.index` except `forgotten.json`, and start NOVA again. The same can be asked of a running NOVA with
   `POST /api/v1/brain/reindex` — see the [API reference](/docs/api).
 - Building the index needs the embedding model, `nomic-embed-text`, in Ollama.
   While Ollama cannot be reached, new and changed notes wait. NOVA tries them
