@@ -28,7 +28,7 @@ is optional.
 Three things to know:
 
 - **Settings changed in the interface win.** The provider, model, temperature,
-  Ollama address and API keys you set in Settings are saved to
+  Ollama address, API keys and the automatic model choice you set in Settings are saved to
   `data/settings.json` and take priority over `.env` from then on.
 - **API keys in that file are encrypted.** An API key typed into Settings is
   stored in `data/settings.json` encrypted, with the same key as your sign-in
@@ -43,11 +43,12 @@ Three things to know:
 
 | Setting | Default | What it does |
 |---------|---------|--------------|
-| `NOVA_PROVIDER` | `ollama` | Where the model runs: `ollama` (on this computer), `openai` or `anthropic`. |
+| `NOVA_PROVIDER` | `ollama` | Where the model runs: `ollama` (on this computer), `openai`, `anthropic` or `gemini`. |
 | `NOVA_MODEL_NAME` | chosen for your computer | The chat model. Leave it unset and NOVA picks one for the computer's memory — see [Choosing a model](/docs/models). |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Where Ollama is. Change it only if Ollama runs on another machine or port. |
 | `OPENAI_API_KEY` | _(none)_ | Your OpenAI key. Only needed when the provider is `openai`. |
 | `ANTHROPIC_API_KEY` | _(none)_ | Your Anthropic key. Only needed when the provider is `anthropic`. |
+| `GEMINI_API_KEY` | _(none)_ | Your Google AI Studio key. Only needed when the provider is `gemini`. `GOOGLE_API_KEY` is read if this is not set. |
 | `TAVILY_API_KEY` | _(none)_ | A key for better [web search](/docs/web-search). Without it NOVA uses DuckDuckGo. |
 
 Everything below is optional.
@@ -58,11 +59,12 @@ Everything below is optional.
 |---------|---------|--------------|
 | `NOVA_TEMPERATURE` | `0.7` | How varied the answers are. Lower is more predictable. Not sent to Anthropic models. |
 | `NOVA_NUM_CTX` | `16384` | The context size asked of Ollama, in tokens. Smaller values make the model lose its instructions and tools. Lower it only if memory is tight. |
-| `NOVA_REASONING` | _(the model's own default)_ | `true` forces thinking on, `false` turns it off, for models that can think (`qwen3`, `deepseek-r1`). See [Choosing a model](/docs/models). |
+| `NOVA_REASONING` | _(on)_ | For models that can think (`qwen3`, `deepseek-r1`): unset or `true` thinks, `false` does not. Models that always think ignore `false`. With Gemini, `false` asks for no thinking and unset lets the model decide. See [Choosing a model](/docs/models). |
 | `NOVA_KEEP_ALIVE` | `300` | Seconds Ollama keeps the model loaded after an answer; then it frees the memory and the next message loads it again. `-1` keeps it loaded. |
 | `NOVA_LLM_TIMEOUT` | `120` | Seconds NOVA waits for the model before giving up. |
 | `NOVA_OPENAI_BASE_URL` | `https://api.openai.com/v1` | The OpenAI endpoint. Change it only to use a proxy or a compatible gateway. |
 | `NOVA_ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | The Anthropic endpoint. Same remark. |
+| `NOVA_GEMINI_BASE_URL` | `https://generativelanguage.googleapis.com` | The Gemini endpoint. Same remark. |
 | `NOVA_MODELS_PATH` | _(none)_ | Where the model files are stored. Only used by the system monitor, to mark the disk that holds them. Falls back to `OLLAMA_MODELS`, then to `~/.ollama/models`. |
 | `OLLAMA_MODELS` | _(none)_ | Ollama's own variable for its model folder. NOVA reads it only as the fallback above. |
 
@@ -70,8 +72,9 @@ Everything below is optional.
 
 **Settings → Models → Choose the model automatically** sends each message to
 one of two local models: a light one for simple messages, which answers
-faster, and a heavy one for the rest. It works only with Ollama; a cloud
-provider always uses its one model. These are set only in the interface and
+faster, and a heavy one for the rest. It works only with Ollama, so the switch
+is shown only when Ollama is the provider; a cloud provider always uses its
+one model. These are set only in the interface and
 saved to `data/settings.json`:
 
 | Setting | Default | What it does |
@@ -90,8 +93,9 @@ quick facts, a reminder or a routine — goes to the light model. The rules
 make no model call of their own.
 
 If the light model fails, or the turn turns out to need several agents, it
-moves to the heavy model. Under each reply NOVA shows which model answered;
-hover over it to see why. Two large models (9 GB or more each) do not fit in
+moves to the heavy model. Under each reply NOVA shows which model answered
+and how long it took; hover over it to see why. See
+[Choosing a model](/docs/models#choose-the-model-automatically). Two large models (9 GB or more each) do not fit in
 24 GB together, and Ollama would swap them on every change: pick a small light
 model.
 
@@ -167,11 +171,11 @@ where they are stored encrypted; the variables are for scripted installs:
 Order of priority, for each service: an application saved in the interface,
 then these variables, then the `NOVA_*_CLIENT_ID` public client.
 
-## Automations
+## Routines
 
 | Setting | Default | What it does |
 |---------|---------|--------------|
-| `SCHEDULER_DB_PATH` | `data/nova_scheduler.db` | The database of [automations](/docs/scheduler) and their run history. |
+| `SCHEDULER_DB_PATH` | `data/nova_scheduler.db` | The database of [routines](/docs/scheduler), their run history and the inbox. |
 
 ## Multi-agent
 
@@ -318,5 +322,5 @@ Not settings, but useful to know when you back up or reset:
 | `nova-api/data/nova_connections.db` | Sign-in tokens, encrypted. |
 | System keychain, entry `NOVA` / `connection-encryption-key` | The key those tokens and API keys are encrypted with, unless `NOVA_ENCRYPTION_KEY` is set. Without a keychain: `connection.key` in the `NOVA_KEY_DIR` folder. Back it up separately from `data/`: without it the tokens cannot be read. |
 | `nova-api/mcp_servers.json` | The [MCP servers](/docs/mcp) you added. Not there until you create it. |
-| `nova-api/data/nova_scheduler.db` | Automations and their history. |
+| `nova-api/data/nova_scheduler.db` | Routines, their history and the inbox. |
 | `nova-api/data/pending_actions.json` | Actions waiting for your confirmation. |

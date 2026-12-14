@@ -32,7 +32,7 @@ summary: The libraries NOVA is built on, on both the Python and the TypeScript s
 | `pyyaml` | >= 6.0 | Front matter of the brain's notes |
 | `watchfiles` | >= 1.0 | Picks up notes edited outside NOVA |
 | `aiosqlite` | >= 0.20.0 | Async SQLite for projects, reviews and the scheduler |
-| `apscheduler` | >= 3.10, < 4 | Runs automations on their schedule |
+| `apscheduler` | >= 3.10, < 4 | Runs routines on their schedule |
 | `structlog` | >= 24.0.0 | Structured logging |
 | `tavily-python` | >= 0.5.0 | Web search API (optional) |
 | `duckduckgo-search` | >= 7.0.0 | Free web search fallback |

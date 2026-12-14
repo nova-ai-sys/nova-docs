@@ -14,7 +14,7 @@ NOVA follows a **ReAct** (Reasoning + Acting) pattern powered by **LangGraph**. 
 1. **Frontend** -- React 19 + Vite 7 + Tailwind CSS 4 web app where the user interacts via chat
 2. **Backend** -- FastAPI server (uvicorn) that manages sessions, streams responses, and exposes the REST endpoints
 3. **Orchestrator** -- a supervisor graph that decides whether a request is worth splitting across specialised agents, and runs them if so
-4. **Agent** -- LangGraph state machine that reasons, calls tools, and uses Ollama as the local LLM backend
+4. **Agent** -- LangGraph state machine that reasons and calls tools, with Ollama as the local LLM backend (or OpenAI, Anthropic or Gemini if you choose a cloud provider)
 
 Layers 3 and 4 are alternatives, not a stack. Every turn enters the
 orchestrator; a request it declines to split falls through to the single-agent
@@ -89,6 +89,11 @@ each naming a *skill* rather than an agent. Returning fewer than two tasks is
 how it declines: one task is not orchestration, it is a detour, and the run
 routes to `fallback` instead.
 
+With [automatic model choice](/docs/models#choose-the-model-automatically) on,
+a turn the routing rules call simple skips the planner altogether and goes
+straight to `fallback`: one model call instead of two. A turn the planner does
+split is moved to the heavy model (`escalated:plan`).
+
 ### `executor_node`
 
 Runs the DAG in dependency waves, so independent tasks overlap rather than
@@ -117,12 +122,12 @@ invented-tool recovery both live there, and a request that skipped planning dese
 
 ### `agent_node` (in `agent/nodes.py`)
 
-1. Gets the LLM singleton from `agent/llm.py`
+1. Gets the model for this turn from `agent/llm.py` (`get_llm()`): the one chosen in Settings, or the light or heavy model when [automatic choice](/docs/models#choose-the-model-automatically) is on
 2. Calls `get_tools()`, which returns the local tools, the tools of every connected service and any loaded MCP tools
 3. Binds tools to the LLM (`llm.bind_tools(tools)`)
 4. Rebuilds the brain's context on every new user message — the always-on block and the recalled notes — so a note edited a moment ago is used
-5. Sends `SYSTEM_PROMPT` + connected-services state + the brain's context + full message history to the LLM
-6. Returns the AI response + token usage
+5. Sends `SYSTEM_PROMPT` on its own, then the message history, with a *turn context* message (connected services, the brain's context, the date and time) placed just before the latest user message. The system prompt and the tool schemas are then the same bytes on every turn, so Ollama reuses its cache for them and only reads the new messages
+6. Separates a thinking model's reasoning from its answer, and returns the AI response + token usage
 
 ### `should_use_tools` (router)
 
@@ -277,20 +282,29 @@ records a pending action instead of acting, and `POST /api/v1/actions/{id}/confi
 runs the stored call once the user confirms it in the chat. See
 [Connected Services](/docs/connections).
 
-## Automations
+## Routines and the inbox
 
-NOVA runs prompts on a schedule through APScheduler.
+NOVA runs prompts on a schedule through APScheduler. The interface calls them
+routines; the code and the API still say *scheduler* and *automation*.
 
 - **Storage**: SQLite at `data/nova_scheduler.db`
 - **Schedules**: a small vocabulary — once, daily, weekly, monthly or every N
   minutes — translated to APScheduler triggers in one module
 - **Execution**: each run sends the task's prompt through the full agent
   pipeline
-- **Logging**: every run records its duration, status and result
+- **On demand**: `POST /scheduler/tasks/{id}/run` starts a run at once
+- **Missed runs**: a run that came due while the computer slept runs once on
+  waking, if it is at most 12 hours late
+- **Logging**: every run records its duration, status and result, and keeps
+  the whole answer for the inbox
+- **Announcing**: a finished run publishes an `inbox` event on an in-process
+  bus (`api/events.py`); `GET /api/v1/events` streams those events to the
+  interface as Server-Sent Events, which is how a result shows up without a
+  reload
 - **Lifespan**: the scheduler starts with the FastAPI app and stops with it
   (managed in `api/main.py`)
 
-See [Automations](/docs/scheduler).
+See [Routines and the inbox](/docs/scheduler).
 
 ## Data Storage Layout
 
@@ -305,7 +319,7 @@ to the machine.
 | **Chat message history** | JSON file per session (also cached in RAM) | Plain files | `data/sessions/<session_id>.json` | — |
 | **Projects**, chat-to-project links and **reviews** | `projects`, `session_projects`, `reviews` tables | SQLite (`aiosqlite`) | `data/nova_memory.db` | `MEMORY_DB_PATH` |
 | **Connections** (encrypted tokens and app credentials) | SQLite | SQLite | `data/nova_connections.db` | `CONNECTIONS_DB_PATH` |
-| **Automations + run logs** | SQLite | SQLite (`aiosqlite`) | `data/nova_scheduler.db` | `SCHEDULER_DB_PATH` |
+| **Routines, run logs and the inbox** | SQLite | SQLite (`aiosqlite`) | `data/nova_scheduler.db` | `SCHEDULER_DB_PATH` |
 | **Runtime settings** changed in the UI | JSON | Plain file, API keys encrypted, `0600` | `data/settings.json` | `NOVA_SETTINGS_PATH` |
 | **Encryption key** for tokens and API keys | Fernet key | OS keychain, or a `0600` file outside `data/` | Keychain entry `NOVA`, or `NOVA_KEY_DIR/connection.key` | `NOVA_ENCRYPTION_KEY` |
 | **Actions awaiting confirmation** | JSON | Plain file | `data/pending_actions.json` | `ACTIONS_PATH` |
@@ -319,7 +333,7 @@ nova-api/data/
   sessions/           # Chat message history — one JSON file per session
   nova_memory.db      # SQLite: projects, chat-to-project links, reviews
   nova_connections.db # SQLite: encrypted tokens and app credentials
-  nova_scheduler.db   # SQLite: automations + execution logs
+  nova_scheduler.db   # SQLite: routines, execution logs, the inbox
   settings.json       # Settings changed in the UI (API keys encrypted)
 ```
 
@@ -367,7 +381,9 @@ documents them with examples.
 | Settings | `GET /settings`, `PUT /settings`, `POST /providers/test` |
 | Ollama | `GET /ollama/models`, `GET /ollama/status`, `POST /ollama/start`, `GET /ollama/catalog`, `POST /ollama/pull` |
 | System | `GET /system/metrics` |
-| Automations | `GET|POST /scheduler/tasks`, `GET|PUT|DELETE /scheduler/tasks/{id}`, `GET /scheduler/tasks/{id}/logs` |
+| Routines | `GET /scheduler/templates`, `POST /scheduler/parse`, `GET|POST /scheduler/tasks`, `GET|PUT|DELETE /scheduler/tasks/{id}`, `POST /scheduler/tasks/{id}/run`, `GET /scheduler/tasks/{id}/logs` |
+| Inbox | `GET /inbox`, `GET /inbox/unread-count`, `POST /inbox/read-all`, `POST /inbox/{id}/read`, `DELETE /inbox/{id}` |
+| Live events | `GET /events` (Server-Sent Events) |
 | Connections | `GET /connections`, `POST /connections/{provider}/authorize`, `GET /connections/{provider}/callback`, `POST /connections/github/device`, `GET /connections/github/device/status`, `PUT|DELETE /connections/{provider}/credentials`, `DELETE /connections/{provider}`, the two GitHub App setup routes |
 | Actions | `GET /actions`, `POST /actions/{id}/confirm`, `POST /actions/{id}/cancel` |
 | Multi-agent | `GET /a2a/agents` |
@@ -381,13 +397,17 @@ documents them with examples.
 | `agent/graph.py` | Build LangGraph, manage tool registry, lazy graph compilation |
 | `agent/nodes.py` | LLM reasoning node, tool routing, the brain's context |
 | `agent/state.py` | `NOVAState` TypedDict with `add_messages` reducer |
-| `agent/llm.py` | LLM singleton (Ollama, OpenAI or Anthropic), the model catalogue, the default for this machine, runtime reconfiguration |
+| `agent/llm.py` | The model clients (Ollama, OpenAI, Anthropic or Gemini), the light and heavy models, the five-minute keep-alive, which models can think, the model catalogue, the default for this machine, runtime reconfiguration |
+| `agent/routing.py` | Automatic model choice: the rules that send a turn to the light or the heavy model |
+| `agent/chat_tools.py` | The cards a chat can show: connect an account, create a routine |
 | `agent/logging_config.py` | structlog configuration and correlation ID propagation |
 | `api/main.py` | FastAPI app factory, CORS, lifespan (brain, connections, MCP, scheduler) |
 | `api/routes.py` | Chat, streaming, history, settings, Ollama, system metrics, scheduler |
 | `api/routes_brain.py` | Notes, the link graph, search and the review panel |
 | `api/routes_projects.py` | Projects and their documents |
 | `api/routes_connections.py` | Sign-in flows and connection state |
+| `api/routes_inbox.py` | The inbox and the live event stream |
+| `api/events.py` | In-process event bus behind `GET /events` |
 | `api/schemas.py` | Pydantic request/response models |
 | `api/middleware.py` | CorrelationIdMiddleware for request tracing |
 | `memory/__init__.py` | Start-up: opens the database, lays out the brain, runs the migration |
@@ -402,8 +422,8 @@ documents them with examples.
 | `tools/code_executor.py` | Sandboxed Python execution via subprocess |
 | `scheduler/__init__.py` | Singleton scheduler instance |
 | `scheduler/models.py` | Task and execution log Pydantic models |
-| `scheduler/store.py` | SQLite persistence for scheduler |
-| `scheduler/manager.py` | APScheduler lifecycle and job management |
+| `scheduler/store.py` | SQLite persistence for routines, runs and the inbox |
+| `scheduler/manager.py` | APScheduler lifecycle, job management, run now, announcing results |
 | `nova_mcp/client.py` | Load tools from external MCP servers |
 | `nova_mcp/server.py` | Expose NOVA tools via MCP protocol |
 | `agent/orchestrator.py` | Supervisor graph: plan → execute → repair → aggregate, with the single-agent fallback |

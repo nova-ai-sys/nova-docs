@@ -4,7 +4,7 @@ slug: capabilities
 category: Getting Started
 order: 3
 icon: Zap
-summary: What NOVA can actually do, from tool calls and memory to projects and automations.
+summary: What NOVA can actually do, from tool calls and memory to projects and routines.
 ---
 
 This document covers all major capabilities of the NOVA agent, how they work, and how to use them.
@@ -93,13 +93,15 @@ See [Projects and documents](/docs/projects).
 
 ---
 
-## 6. Automations
+## 6. Routines and the inbox
 
 **What it does:** NOVA can run a prompt on a schedule, with nobody watching: a morning briefing, a weekly summary, a reminder.
 
-**How it works:** An automation is a prompt plus a schedule. When it is due, the prompt goes through the same agent as a chat message, and the run is recorded with its status, result and duration. Anything that would send, create or delete on a connected service still waits for your confirmation.
+**How it works:** A routine (called an *automation* in earlier versions) is a prompt plus a schedule. When it is due, the prompt goes through the same agent as a chat message, and the run is recorded with its status, result and duration. Anything that would send, create or delete on a connected service still waits for your confirmation.
 
-**How to use it:** open **Automations** in the sidebar. See [Automations](/docs/scheduler).
+Every finished run lands in the **Inbox**, in full, the moment it finishes — with a soft chime and, if you turn them on, a system notification.
+
+**How to use it:** open **Routines** in the sidebar, or ask in a chat (*"every morning at 8, summarise my email"*) and confirm the card NOVA shows. **Run now** tries a routine at once. Read the results in **Inbox**. See [Routines and the inbox](/docs/scheduler).
 
 ---
 

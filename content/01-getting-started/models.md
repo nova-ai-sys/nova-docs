@@ -100,12 +100,63 @@ time, and it is what makes a small model get dates and tool arguments right.
 
 | `NOVA_REASONING` | What happens |
 |------------------|--------------|
-| not set (default) | The model's own default. For `qwen3` that is thinking on. |
-| `true` | Thinking is forced on. |
-| `false` | Thinking is off. Much faster, less careful. |
+| not set (default) | Thinking is on for every model that can think. |
+| `true` | Thinking is on. |
+| `false` | Thinking is off. Much faster, less careful. Some models think whatever they are told (`qwen3:4b` among them); for those it changes nothing. |
 
 Turn it off only if you mostly chat and do not use tools or connected
 services. It is set in `.env` — see the
+[configuration reference](/docs/configuration). With Gemini, `false` asks the
+model not to think at all; left unset, the model decides.
+
+**You can read what it thought.** The reasoning never mixes with the answer:
+it appears folded above the reply, as **Thinking…** while it happens and then
+**Reasoned for** and the time it took. Open it to read it, or ignore it.
+
+## Choose the model automatically
+
+Most messages are simple: a greeting, a date, a quick fact. A large model
+answers them well but slowly. With **Settings → Models → Choose the model
+automatically** turned on, NOVA sends each message to one of two models you
+have installed:
+
+- a **light model** for simple messages, which answers much sooner. If you do
+  not pick one, NOVA uses `qwen3:4b` when it is installed;
+- a **heavy model** for the rest: attached files, chats in a project, code,
+  long or multi-step requests, analysis, comparisons, reports, plans and
+  summaries, and long conversations. It is also the model for routines and
+  for NOVA's helper agents.
+
+The choice is made by fixed rules, without asking a model, so it costs no
+time. If the light model fails, or the request turns out to need several
+agents, the heavy model takes over. A simple message also skips the step where
+NOVA considers splitting the work, so it is answered in a single model call.
+
+Under each reply NOVA shows which model answered and how long it took. Hover
+over the model's name to see why it was chosen.
+
+Things to know:
+
+- **It works with Ollama only**, so the switch appears only when Ollama is
+  the provider. A cloud provider always uses the one model you chose.
+- **Both models must fit in memory together**, or Ollama swaps them on every
+  change and everything gets slower. Settings warns you when they do not; two
+  models of 9 GB or more each will not fit in 24 GB. Pick a small light model.
+- **With no light model installed**, every message goes to the heavy one until
+  you download one.
+- While it is on, the installed models are marked *Light model* and *Heavy
+  model* and cannot be clicked to switch; turn the automatic choice off to
+  pick one model yourself.
+
+The rules are listed in the
+[configuration reference](/docs/configuration#choosing-the-model-automatically).
+
+## Why the first message after a pause is slower
+
+To give your computer its memory back, Ollama unloads the model after **five
+idle minutes**. The next message loads it again, which takes a few seconds on
+most machines (longer for a large model). Set `NOVA_KEEP_ALIVE` (in seconds)
+to change the wait, or `-1` to keep the model loaded — see the
 [configuration reference](/docs/configuration).
 
 ## What was measured
@@ -153,15 +204,23 @@ your brain or your connections. Results are saved in `evals/results/`.
 ## Change the model
 
 - **In the interface:** Settings → Models. Download a model from the catalogue
-  and select it. The change applies at once and is remembered.
+  and select it. The change applies at once and is remembered. With
+  [automatic choice](#choose-the-model-automatically) on, choose the light and
+  the heavy model in its card instead.
 - **In `.env`:** set `NOVA_MODEL_NAME=qwen3:8b` and restart NOVA. A model
   chosen in Settings takes priority over this line.
 
 ## Use a cloud model instead
 
-NOVA can use OpenAI or Anthropic models instead of a local one. Choose the
-provider in Settings → Models and enter your API key, or set `NOVA_PROVIDER`
-and the key in `.env`.
+NOVA can use OpenAI, Anthropic or Google Gemini models instead of a local
+one. Choose the provider in Settings → Models, paste your API key and choose
+**Connect** (NOVA checks the key and lists the models it opens), or set
+`NOVA_PROVIDER` and the key in `.env`. A Gemini key comes from Google AI
+Studio.
+
+In Settings → Models, the temperature slider is not shown for Anthropic, whose
+newer models do not accept one, and the automatic model choice is only shown
+for Ollama.
 
 Two things change when you do:
 
@@ -180,7 +239,8 @@ be running.
 | What you see | What to do |
 |--------------|-----------|
 | "model not found" | The model is not downloaded. Pull it from Settings → Models or with `ollama pull <name>`. |
-| Answers are very slow | The model does not fit. Pick a smaller one, or one marked as fitting. |
+| Answers are very slow | The model does not fit. Pick a smaller one, or one marked as fitting. For quick questions, turn on [automatic choice](#choose-the-model-automatically). |
+| The first answer after a break is slow | Ollama unloaded the model after five idle minutes. See [above](#why-the-first-message-after-a-pause-is-slower). |
 | NOVA invents tool names or gets dates wrong | Use a `qwen3` model, keep reasoning on, and do not lower `NOVA_NUM_CTX`. |
 | Answers stop with a timeout | A local model with reasoning can take longer than two minutes on a hard request. Raise `NOVA_LLM_TIMEOUT`, or use a smaller model. |
 | NOVA does not recall notes | The embedding model is missing: `ollama pull nomic-embed-text`. |

@@ -482,9 +482,9 @@ sidebar.
 - **Gmail, Outlook, calendars and GitHub:** open **Connections** in the
   sidebar; the walkthrough is in [Connected services](/docs/connections).
   NOVA asks for your confirmation before it sends, creates or deletes anything.
-- **Automations:** have NOVA do something on a schedule — see
-  [Automations](/docs/scheduler).
-- **Cloud models:** to use OpenAI or Anthropic instead of Ollama, set the key in
+- **Routines:** have NOVA do something on a schedule, with the results in
+  your inbox — see [Routines and the inbox](/docs/scheduler).
+- **Cloud models:** to use OpenAI, Anthropic or Gemini instead of Ollama, set the key in
   NOVA's settings.
 
 To create a `.env`, copy the example (`cp -n .env.example .env` in
@@ -505,7 +505,7 @@ Every setting, with its default, is in the
 | `NOVA_MODEL_NAME` | chosen for your computer | Chat model (also selectable in the UI) |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Where Ollama is, when running natively |
 | `NOVA_NUM_CTX` | `16384` | How much conversation the model sees at once. Smaller values make it forget its tools |
-| `NOVA_REASONING` | _(model default)_ | Force thinking mode on or off for models that have one |
+| `NOVA_REASONING` | _(on)_ | `false` turns thinking off for models that can think: faster, less careful |
 | `NOVA_TEMPERATURE` | `0.7` | Creativity, 0–2 |
 | `TAVILY_API_KEY` | _(none)_ | Better web search |
 | `CODE_EXEC_MODE` | `seatbelt` on macOS, otherwise `subprocess` | Where generated code runs: `seatbelt`, `sandbox`, `subprocess` or `disabled` (Docker always uses `sandbox`) |
