@@ -173,4 +173,4 @@ Splitting is not free, so the planner is allowed to decline. A plan of fewer tha
 - `NOVA_TASK_MAX_STEPS`, `NOVA_TASK_MAX_TOOL_CALLS`, `NOVA_TASK_MAX_SECONDS`, `NOVA_TASK_MAX_REPEATS` — the per-task budget.
 - `NOVA_TASK_MAX_ATTEMPTS` — how many times a transient failure is retried.
 - `NOVA_A2A_PEERS` — comma-separated base URLs of remote agents; `NOVA_A2A_PEER_TOKENS` — their bearer tokens.
-- `NOVA_A2A_TOKEN` — the token other agents must send to give NOVA a task. Unset, `POST /a2a` is off.
+- `NOVA_A2A_TOKEN` — the token agents on other machines must send to give NOVA a task. Unset, `POST /a2a` takes tasks only from programs on this computer.

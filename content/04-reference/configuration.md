@@ -188,7 +188,7 @@ See [Multi-agent](/docs/multi-agent).
 | `NOVA_TASK_RETRY_BACKOFF` | `1.0` | Seconds to wait before a retry. |
 | `NOVA_A2A_PEERS` | _(none)_ | Addresses of other A2A agents, separated by commas. Their skills are added to the planner's catalogue. |
 | `NOVA_A2A_PEER_TOKENS` | _(none)_ | Bearer tokens for those agents, as `<address>=<token>` pairs separated by commas. A NOVA peer expects its own `NOVA_A2A_TOKEN`. |
-| `NOVA_A2A_TOKEN` | _(none)_ | The bearer token other agents must send to give NOVA a task (`POST /a2a`). Unset, NOVA accepts no tasks from other agents. |
+| `NOVA_A2A_TOKEN` | _(none)_ | The bearer token agents on other machines must send to give NOVA a task (`POST /a2a`). Programs on this computer need none. Unset, NOVA takes tasks only from this computer. |
 
 The six `NOVA_TASK_*` values must be positive numbers. Zero, a negative number
 or anything that is not a number is ignored and the default is used.

@@ -825,10 +825,13 @@ worse than advertising none.
 The JSON-RPC endpoint the card advertises. Also at the origin, because the URL
 a peer reads from the card must be the URL it can post to.
 
-**Requires a bearer token.** It is off (`403`) until `NOVA_A2A_TOKEN` is set,
-and then a request without `Authorization: Bearer <NOVA_A2A_TOKEN>` gets
-`401`. A task runs NOVA's whole agent with your connected accounts, so
-reaching the port must not be enough. The card stays public.
+**A program on the same computer needs nothing**: a request straight to
+`127.0.0.1` or `localhost`, with no proxy headers, is accepted. Anything else
+(another machine, a tunnel, a reverse proxy) is refused (`403`) unless
+`NOVA_A2A_TOKEN` is set, and then needs `Authorization: Bearer
+<NOVA_A2A_TOKEN>` (`401` without it). A task runs NOVA's whole agent with your
+connected accounts, so reaching the port from elsewhere must not be enough.
+The card stays public.
 
 Only `message/send` is supported. NOVA answers as a **single** agent: it runs
 its whole orchestrator over the request and returns one reply. That the work

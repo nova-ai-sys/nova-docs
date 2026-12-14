@@ -50,7 +50,7 @@ settings, keys and connections carry over.
   `NOVA_ALLOW_LAN=true` (with Docker, also `NOVA_UI_BIND=0.0.0.0`).
 - `mcp_servers.json` is no longer shipped. To keep the LangChain docs server,
   copy `mcp_servers.example.json` to `mcp_servers.json`.
-- Other agents need `NOVA_A2A_TOKEN` to send NOVA tasks.
+- Agents on other machines need `NOVA_A2A_TOKEN` to send NOVA tasks; programs on your own computer need nothing.
 
 Update the code of `nova-api` and `nova-frontend`, then start NOVA as usual
 (`make up` or `make dev`). The move to the brain happens **on its own, the
