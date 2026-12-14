@@ -304,11 +304,18 @@ window before `docker compose up`, or put `NOVA_WORKSPACE=C:\Users\<you>\NOVA`
 in `.env`.
 
 **From your phone:** NOVA has no login, so it answers this computer only. To
-open it from a phone on the same Wi-Fi, add `NOVA_UI_BIND=0.0.0.0` and
-`NOVA_ALLOW_LAN=true` to `.env`, run `make up` again, and open
-`http://<your-mac's-address>:5173`. Find the address in System Settings →
-Wi-Fi → Details (for example `192.168.1.20`). Anyone on that Wi-Fi can then
-use NOVA, so only do it on a network you trust.
+open it from a phone on the same Wi-Fi, add both lines to `.env` in
+`nova-api` and run `make up` (on Windows, `docker compose up -d`) again:
+
+```bash
+NOVA_UI_BIND=0.0.0.0
+NOVA_ALLOW_LAN=true
+```
+
+Then open `http://<this-computer's-address>:5173` on the phone
+(*Finding this computer's address*, in step 4b below, shows where to look).
+**Anyone on that Wi-Fi can then use NOVA**, with your connections and your memory, so only do
+it on a network you trust, and remove the two lines when you are done.
 
 ## Step 4b. Or run NOVA natively
 
@@ -398,22 +405,40 @@ on its own — run `make api` in `nova-api` and `npm run dev` in
 port 8000, so both must be running.
 
 Natively, NOVA answers this computer only (`127.0.0.1`). To use it from a
-phone on the same Wi-Fi, start it with `NOVA_ALLOW_LAN=true make dev`: that
-opens both the API and the chat page to your network, and anyone on it can
-use NOVA.
+phone on the same Wi-Fi, start it with `NOVA_ALLOW_LAN=true` set in the same
+terminal, which opens both the API and the chat page to your network:
+
+```bash
+NOVA_ALLOW_LAN=true make dev
+```
+
+On Windows, set it in **both** PowerShell windows before starting each half:
+
+```powershell
+$env:NOVA_ALLOW_LAN = "true"; .\dev.ps1        # nova-api window
+$env:NOVA_ALLOW_LAN = "true"; npm run dev      # nova-frontend window
+```
+
+Putting it in `.env` is not enough here: the launchers read it from the
+terminal. Then open `http://<this-computer's-address>:5173` on the phone.
+**NOVA has no login: anyone on that Wi-Fi can use it**, with your connections
+and your memory, so only do this on a network you trust. Start NOVA without
+the setting to close it again.
+
+**Finding this computer's address** (it looks like `192.168.1.20`): on a Mac,
+System Settings → Wi-Fi → Details; on Windows, `ipconfig` in PowerShell, the
+*IPv4 Address* line; on Linux, `hostname -I`. Windows may ask whether to let
+Python and Node.js through its firewall the first time: allow them on
+private networks only.
 
 One difference from Docker: natively, code the agent writes runs on your
 computer. On a Mac it runs inside macOS's own sandbox (no internet, no access
-to your files outside the workspace), with nothing to install. On Linux it
-runs **with your permissions**, limited but not isolated, so NOVA asks you to
-confirm each run first and warns about it in the API's log. To isolate it
-there, run only the sandbox container and point NOVA at it, or set
-`CODE_EXEC_MODE=disabled` — see [Code Execution](/docs/code-execution).
-
-**On Windows, the Python tool cannot run code natively yet:** its limits on the
-running code use parts of Python that only exist on macOS and Linux, so every
-run fails. Set `CODE_EXEC_MODE=disabled` in `.env` (step 7 shows how to create
-it), or use the sandbox container as above.
+to your files outside the workspace), with nothing to install. On Linux and
+Windows it runs **with your permissions**, limited but not isolated, so NOVA
+shows you the code and asks you to confirm each run first, and warns about it
+in the API's log. To isolate it there, run only the sandbox container and
+point NOVA at it, or set `CODE_EXEC_MODE=disabled` — see
+[Code Execution](/docs/code-execution).
 
 ## Step 5. Give NOVA files to read
 
