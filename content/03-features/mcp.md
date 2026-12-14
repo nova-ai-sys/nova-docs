@@ -23,14 +23,16 @@ NOVA uses MCP in three ways:
 
 When the API server starts, it:
 
-1. Reads `mcp_servers.json` from the project root
+1. Reads `mcp_servers.json` from the project root, if you created one
 2. Connects to each server listed there
 3. Downloads the available tools
 4. Adds them to the agent's tool belt (alongside calculator, file reader, etc.)
 
 ### Configuration
 
-Edit `mcp_servers.json`:
+NOVA ships with **no** MCP server configured, so it connects to nothing remote
+until you add one. Copy `mcp_servers.example.json` to `mcp_servers.json` (it
+is not tracked by git, so your list stays yours) and edit it:
 
 ```json
 {
@@ -45,6 +47,9 @@ Each entry has:
 - **key** — a name you choose (e.g. `"langchain-docs"`)
 - **url** — the MCP server URL
 - **transport** — how to connect: `"streamable_http"` for web servers, `"stdio"` for local commands
+
+A remote server receives what the agent sends to its tools, and the text of
+its answers reaches the model, so add only servers you trust.
 
 ### Local command-based servers
 

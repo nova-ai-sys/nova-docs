@@ -4,7 +4,7 @@ slug: code-execution
 category: Features
 order: 7
 icon: Code
-summary: The sandbox NOVA runs generated Python in, and the limits that keep it contained.
+summary: The sandboxes NOVA runs generated Python in, and the limits that keep it contained.
 ---
 
 ## Where the code runs
@@ -15,13 +15,38 @@ summary: The sandbox NOVA runs generated Python in, and the limits that keep it 
 | Mode | Where | Isolation |
 |------|-------|-----------|
 | `sandbox` | The `sandbox` container started by Docker Compose | No network, read-only filesystem, no view of your files except the workspace (read-only) |
-| `subprocess` | A child process on your own machine | Resource limits and an empty environment only — it can read your files and use the network |
+| `seatbelt` | A child process on your Mac, inside macOS's built-in sandbox | No network, nothing in your home folder readable except Python and the workspace, writes only to its own scratch folder |
+| `subprocess` | A child process on your own machine | Resource limits and an empty environment only — it can read your files and use the network. **Each run waits for your confirmation.** |
 | `disabled` | Nowhere | The tool is not offered to the model |
 
-`sandbox` is the default with Docker Compose and the only mode that actually
-isolates anything. `subprocess` is the default when you run the API natively
-with `make api`, and NOVA logs a warning at startup so the choice is never
-silent.
+The default is the safest mode that works without installing anything:
+
+- **Docker Compose:** `sandbox`.
+- **Natively on macOS:** `seatbelt`. It uses `sandbox-exec`, which ships with
+  every Mac. Apple marks it as deprecated for third-party use, but it is what
+  the system's own services are confined with and it works on current macOS.
+- **Natively on Linux:** `subprocess`. There is no sandbox that works there
+  without installing something, so NOVA logs a warning at startup and shows
+  each piece of code as a card you confirm before it runs, the same way it
+  asks before sending an email. Confirming runs exactly the code shown. The
+  agent does not see the output until the next message, so it cannot fix
+  failed code on its own in this mode. `NOVA_CONFIRM_ACTIONS=off` removes the
+  question.
+
+## The macOS sandbox (`seatbelt`)
+
+Each run gets its own policy:
+
+- **No network** at all, local sockets included.
+- **Nothing under your home folder or the temporary folder is readable**,
+  except the run's own scratch folder, the Python installation NOVA runs on
+  and your workspace (`~/NOVA`). NOVA's `data/` folder, `.env`, the brain and
+  the encryption key folder stay unreadable even if they sit inside one of
+  those.
+- **Writes only to the scratch folder**, deleted after the run.
+
+Python's standard library, numpy, pandas and openpyxl are available — whatever
+is installed in NOVA's own environment.
 
 ## The sandbox container
 
@@ -68,6 +93,6 @@ it again as part of its normal loop.
 
 | Variable | Values | Default |
 |----------|--------|---------|
-| `CODE_EXEC_MODE` | `sandbox`, `subprocess` or `disabled` | `subprocess` (`sandbox` under Docker Compose) |
+| `CODE_EXEC_MODE` | `sandbox`, `seatbelt`, `subprocess` or `disabled` | `seatbelt` on macOS, `subprocess` elsewhere (`sandbox` under Docker Compose) |
 | `NOVA_SANDBOX_URL` | URL of the sandbox | `http://sandbox:8080` |
 | `CODE_EXEC_TIMEOUT` | Seconds per run | `30` |

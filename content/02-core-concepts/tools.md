@@ -101,7 +101,7 @@ File: `tools/web_search.py`
 
 ### `execute_python`
 
-Executes Python code in an isolated sandbox: no network, and read-only access to the workspace folder only. numpy, pandas, matplotlib, scipy and openpyxl are available. See [Code Execution](/docs/code-execution).
+Executes Python code in a sandbox: the container under Docker, or macOS's built-in sandbox natively on a Mac — no network, and read access to the workspace folder only. Where no sandbox is available (Linux without the container), each run waits for your confirmation. See [Code Execution](/docs/code-execution).
 
 **Examples:**
 - _"Calculate the fibonacci sequence up to 100"_
@@ -120,12 +120,10 @@ File: `tools/conversation_tokens.py`
 ## MCP tools (from external servers)
 
 These tools come from external MCP servers configured in `mcp_servers.json`.
-
-### `SearchDocsByLangChain`
-
-Searches the LangChain documentation. Comes from the LangChain Docs MCP server at `https://docs.langchain.com/mcp`.
-
-**Example:** _"How do I create a LangGraph agent?"_
+None is configured by default. For example, adding the LangChain Docs server
+(`https://docs.langchain.com/mcp`, the entry in `mcp_servers.example.json`)
+gives the agent `SearchDocsByLangChain`, which searches the LangChain
+documentation. See [MCP](/docs/mcp).
 
 ## How to add a new tool
 
