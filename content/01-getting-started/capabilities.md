@@ -83,7 +83,7 @@ See [Projects and documents](/docs/projects).
 
 **What it does:** The agent can write and execute Python code to perform calculations, analyse data from files in your workspace, and other programmatic tasks.
 
-**How it works:** When the agent decides to run code, it writes a Python script and runs it in a sandbox: the sandbox container under Docker, macOS's built-in sandbox natively on a Mac (no network, no access to your files outside the workspace), with a time limit either way. On Linux without the container the code would run with your permissions, so NOVA asks you to confirm each run. Standard output and errors are captured and returned to the agent, which fixes and re-runs failing code on its own.
+**How it works:** When the agent decides to run code, it writes a Python script and runs it in a sandbox: the sandbox container under Docker, macOS's built-in sandbox natively on a Mac (no network, no access to your files outside the workspace), with a time limit either way. On Linux or Windows without the container the code would run with your permissions, so NOVA asks you to confirm each run. Standard output and errors are captured and returned to the agent, which fixes and re-runs failing code on its own.
 
 **How to use it:**
 - Ask the agent to perform any computation or data task. It will write and run code as needed.

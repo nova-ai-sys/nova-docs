@@ -25,13 +25,20 @@ The default is the safest mode that works without installing anything:
 - **Natively on macOS:** `seatbelt`. It uses `sandbox-exec`, which ships with
   every Mac. Apple marks it as deprecated for third-party use, but it is what
   the system's own services are confined with and it works on current macOS.
-- **Natively on Linux:** `subprocess`. There is no sandbox that works there
-  without installing something, so NOVA logs a warning at startup and shows
+- **Natively on Linux and Windows:** `subprocess`. There is no sandbox that
+  works there without installing something, so NOVA logs a warning at startup and shows
   each piece of code as a card you confirm before it runs, the same way it
   asks before sending an email. Confirming runs exactly the code shown. The
   agent does not see the output until the next message, so it cannot fix
   failed code on its own in this mode. `NOVA_CONFIRM_ACTIONS=off` removes the
-  question.
+  question. On Windows the code also runs without the CPU-time and file-size
+  limits, which Windows' Python cannot set: the timeout, which ends the run
+  and everything it started, is what bounds it there.
+
+The model is told which of these applies: the tool's description ends with
+where its code runs in the active mode (NOVA's container, macOS's sandbox, or
+your computer once you confirm), so it does not claim more isolation than
+there is.
 
 ## The macOS sandbox (`seatbelt`)
 
@@ -74,7 +81,9 @@ numpy, pandas, matplotlib, scipy and openpyxl are installed.
 Whichever mode, every run:
 
 - starts in a fresh temporary directory, deleted afterwards
-- gets an empty environment — no API key or token can leak into it
+- gets an empty environment — no API key or token can leak into it (on
+  Windows, only what Python needs to start: `SYSTEMROOT`, a `PATH` with
+  Python's folder, and `TEMP` pointing into the run's folder)
 - is killed, children included, when `CODE_EXEC_TIMEOUT` runs out
 - has its output capped at 5,000 characters, so a print loop cannot flood
   the model's context

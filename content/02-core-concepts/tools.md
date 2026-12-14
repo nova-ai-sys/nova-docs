@@ -101,7 +101,7 @@ File: `tools/web_search.py`
 
 ### `execute_python`
 
-Executes Python code in a sandbox: the container under Docker, or macOS's built-in sandbox natively on a Mac — no network, and read access to the workspace folder only. Where no sandbox is available (Linux without the container), each run waits for your confirmation. See [Code Execution](/docs/code-execution).
+Executes Python code in a sandbox: the container under Docker, or macOS's built-in sandbox natively on a Mac — no network, and read access to the workspace folder only. Where no sandbox is available (Linux or Windows without the container), each run waits for your confirmation. See [Code Execution](/docs/code-execution).
 
 **Examples:**
 - _"Calculate the fibonacci sequence up to 100"_

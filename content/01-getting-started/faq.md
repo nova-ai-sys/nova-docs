@@ -156,9 +156,11 @@ release.
 ### Is the code the agent writes sandboxed?
 
 With Docker, yes: it runs in a separate container with no network and
-read-only access to the workspace folder. Run natively, it runs in a limited
-subprocess on your machine, which is a guard rail, not a jail. See
-[Code Execution](/docs/code-execution).
+read-only access to the workspace folder. Natively on a Mac, too: macOS's own
+sandbox keeps it off the network and out of your home folder, except the
+workspace. Natively on Linux and Windows it runs as a limited subprocess with
+your permissions, a guard rail, not a jail, so NOVA shows you the code and
+asks you to confirm each run. See [Code Execution](/docs/code-execution).
 
 ### Can I stop a response mid-generation?
 
