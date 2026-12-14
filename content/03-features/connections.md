@@ -118,11 +118,21 @@ exchange stays inside NOVA.
 
 ### Disconnect
 
-Disconnecting deletes NOVA's copy of the tokens. To take the permission away
-at the provider as well, remove NOVA from
+Disconnecting first asks the service to take NOVA's permission away, then
+deletes NOVA's copy of the tokens, whatever the service answered:
+
+- **Google** revokes it.
+- **GitHub** revokes it when you signed in through your own app, which has a
+  client secret. NOVA's built-in GitHub sign-in has no secret, and GitHub
+  needs one to revoke.
+- **Microsoft** has no way for NOVA to revoke it.
+
+When the service does not confirm, the card says so and links the page where
+you remove NOVA yourself:
 [Google account permissions](https://myaccount.google.com/permissions),
-[Microsoft app consent](https://account.live.com/consent/Manage) or
-[GitHub authorized apps](https://github.com/settings/applications).
+[Microsoft app consent](https://account.live.com/consent/Manage) (for a work
+account, [My Apps](https://myapplications.microsoft.com)) or
+[GitHub authorized apps](https://github.com/settings/apps/authorizations).
 
 ## Use your own app
 
@@ -257,8 +267,11 @@ Every setting named here is listed in the
   `nova-api`. Client secrets you saved in the setup form are encrypted the
   same way and are never sent to the browser.
 - **The key** is `NOVA_ENCRYPTION_KEY`. If you do not set one, NOVA creates a
-  key once in `data/.connection_key`. If that key changes or is lost, the
-  stored sign-ins can no longer be read: sign in again.
+  key once and keeps it in your system's keychain, or in a key file outside
+  `data/` — never next to the tokens. A key from an older version, in
+  `data/.connection_key`, is moved there on the first start. If the key
+  changes or is lost, the stored sign-ins can no longer be read: sign in
+  again. See [Configuration](/docs/configuration#secrets-and-the-encryption-key).
 - **Never in the brain.** Tokens and API keys are not written to your notes,
   and anything shaped like one is replaced with `[redacted]` before NOVA
   writes what it learnt from a chat. See [The Brain](/docs/brain).
@@ -282,7 +295,7 @@ instead of improvising.
 | The GitHub code "expired" at once | Nothing is waiting: the code ran out, NOVA restarted, or another sign-in replaced it. Start again. |
 | Microsoft rejects the sign-in with a public client | The application has the *Web* platform or the request carried a secret. Use *Mobile and desktop applications* and no secret. |
 | Google connection stops after about 7 days | Your Google application's consent screen is in *Testing* mode, which limits how long a sign-in lasts. Publish the app, or sign in again. |
-| Every service disconnects at once | `NOVA_ENCRYPTION_KEY` changed, or `data/.connection_key` was lost. Sign in again. |
+| Every service disconnects at once | `NOVA_ENCRYPTION_KEY` changed, the key was lost, or the keychain is locked or refused NOVA access. Unlock it (on macOS, allow Python when asked), or sign in again. |
 | The agent says a service is not connected | Check Connections shows your account. If it does, the provider may have withdrawn the permission: sign in again. |
 
 ## Security notes

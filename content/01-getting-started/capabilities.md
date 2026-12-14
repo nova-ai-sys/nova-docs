@@ -83,7 +83,7 @@ See [Projects and documents](/docs/projects).
 
 **What it does:** The agent can write and execute Python code to perform calculations, analyse data from files in your workspace, and other programmatic tasks.
 
-**How it works:** When the agent decides to run code, it writes a Python script and runs it in the sandbox container: no network, a read-only filesystem, and a time limit. Standard output and errors are captured and returned to the agent, which fixes and re-runs failing code on its own.
+**How it works:** When the agent decides to run code, it writes a Python script and runs it in a sandbox: the sandbox container under Docker, macOS's built-in sandbox natively on a Mac (no network, no access to your files outside the workspace), with a time limit either way. On Linux without the container the code would run with your permissions, so NOVA asks you to confirm each run. Standard output and errors are captured and returned to the agent, which fixes and re-runs failing code on its own.
 
 **How to use it:**
 - Ask the agent to perform any computation or data task. It will write and run code as needed.
@@ -110,11 +110,11 @@ See [Projects and documents](/docs/projects).
 **How it works:** The MCP client discovers and connects to MCP-compatible servers. Each server exposes a set of tools with defined schemas. These tools are registered with the agent at runtime and become available for use in the ReAct loop alongside built-in tools.
 
 **How to use it:**
-- Configure MCP server connections in the MCP configuration file.
+- None is connected by default. Add servers to `mcp_servers.json` (copy `mcp_servers.example.json`).
 - Once connected, the agent can use external tools transparently. They appear in `tools_used` in the response just like built-in tools.
 
 **Configuration:**
-- MCP server URLs and authentication are defined in the `nova_mcp/` module configuration.
+- MCP server URLs and authentication are defined in `mcp_servers.json`. See [MCP](/docs/mcp).
 - Multiple MCP servers can be connected simultaneously.
 
 ---
@@ -172,4 +172,5 @@ Splitting is not free, so the planner is allowed to decline. A plan of fewer tha
 **Configuration:**
 - `NOVA_TASK_MAX_STEPS`, `NOVA_TASK_MAX_TOOL_CALLS`, `NOVA_TASK_MAX_SECONDS`, `NOVA_TASK_MAX_REPEATS` — the per-task budget.
 - `NOVA_TASK_MAX_ATTEMPTS` — how many times a transient failure is retried.
-- `NOVA_A2A_PEERS` — comma-separated base URLs of remote agents.
+- `NOVA_A2A_PEERS` — comma-separated base URLs of remote agents; `NOVA_A2A_PEER_TOKENS` — their bearer tokens.
+- `NOVA_A2A_TOKEN` — the token other agents must send to give NOVA a task. Unset, `POST /a2a` is off.

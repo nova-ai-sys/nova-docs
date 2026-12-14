@@ -126,9 +126,19 @@ NOVA_A2A_PEERS=https://acme.example,https://research.internal
   routes work to it, degrading the run to what NOVA can do alone.
 - Cards are cached for five minutes (`registry._PEER_CACHE_SECONDS`).
 
+A peer that needs a bearer token gets it from `NOVA_A2A_PEER_TOKENS`, as
+`<address>=<token>` pairs:
+
+```bash
+NOVA_A2A_PEER_TOKENS=https://acme.example=s3cret,https://research.internal=0ther
+```
+
 NOVA is itself a peer. It serves `POST /a2a` (`message/send`) and answers as a
 *single* agent — the caller gets one reply, not an org chart. Two instances can
-therefore point at each other.
+therefore point at each other. Inbound tasks are **off** until you set
+`NOVA_A2A_TOKEN`; a caller must then send `Authorization: Bearer <token>`.
+NOVA also answers only this computer unless `NOVA_ALLOW_LAN=true`, so a peer on
+another machine needs both, or a tunnel listed in `NOVA_PUBLIC_URL`.
 
 The seam is one field: `AgentSpec.endpoint`. Set it, and `worker.run_task`
 dispatches over the wire; leave it empty and the task compiles a local graph.

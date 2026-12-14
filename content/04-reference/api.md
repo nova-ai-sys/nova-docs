@@ -290,7 +290,9 @@ API keys are never returned, only whether one is set and a masked form.
 Update LLM configuration. All fields are optional; only provided fields are
 updated. The model is rebuilt with the new values first; if that fails,
 nothing changes and the answer is `400`. Changes are saved to
-`data/settings.json` and take priority over `.env`.
+`data/settings.json` (API keys encrypted) and take priority over `.env`. No
+endpoint ever returns an API key: `GET /api/v1/settings` says only whether
+each one is set, with a masked hint.
 
 **Request Body:**
 
@@ -435,8 +437,24 @@ progress the answer is `expired`.
 
 ### DELETE /api/v1/connections/{provider}
 
-Disconnect the account and delete NOVA's copy of its tokens. This does not
-revoke the grant provider-side.
+Disconnect the account. NOVA first asks the provider to revoke its access
+(best effort, five seconds at most), then deletes its copy of the tokens
+whatever the provider answered.
+
+```json
+{
+  "provider": "google",
+  "disconnected": true,
+  "revoked": true,
+  "revocation": "revoked",
+  "manage_url": "https://myaccount.google.com/permissions"
+}
+```
+
+`revocation` is `revoked`, `failed` (the provider did not confirm),
+`unsupported` (Microsoft, and GitHub through NOVA's built-in client, which has
+no secret to revoke with) or `none` (nothing was connected). When `revoked` is
+false, `manage_url` is the page where the user removes NOVA's access by hand.
 
 ### Your own application
 
@@ -807,6 +825,11 @@ worse than advertising none.
 The JSON-RPC endpoint the card advertises. Also at the origin, because the URL
 a peer reads from the card must be the URL it can post to.
 
+**Requires a bearer token.** It is off (`403`) until `NOVA_A2A_TOKEN` is set,
+and then a request without `Authorization: Bearer <NOVA_A2A_TOKEN>` gets
+`401`. A task runs NOVA's whole agent with your connected accounts, so
+reaching the port must not be enough. The card stays public.
+
 Only `message/send` is supported. NOVA answers as a **single** agent: it runs
 its whole orchestrator over the request and returns one reply. That the work
 was split across several internal agents is not the caller's business.
@@ -818,6 +841,7 @@ session, so a peer gets the same memory a human user would.
 
 ```bash
 curl -X POST http://localhost:8000/a2a \
+  -H "Authorization: Bearer $NOVA_A2A_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "jsonrpc": "2.0",
