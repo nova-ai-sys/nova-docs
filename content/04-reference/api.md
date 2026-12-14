@@ -502,7 +502,9 @@ Project {
 ```
 ProjectDocument {
   id, project_id, name, kind: "upload"|"drive"|"onedrive", mime, size,
-  chunks, note_path, source_url: string|null, status: "ready", added_at
+  chunks, note_path, source_url: string|null,
+  source_path: string|null,   // Drive folders it came from: "Marketing › 2026"
+  status: "ready", added_at
 }
 ```
 
@@ -529,6 +531,55 @@ ProjectDocument {
 curl -X POST http://localhost:8000/api/v1/projects/$PROJECT_ID/documents \
   -F "file=@report.pdf"
 ```
+
+### Google Drive: browse and import
+
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/connections/google/places` | — | `{ "places": [{ "id", "kind", "name" }] }` |
+| `GET` | `/api/v1/connections/google/browse?place=&folder=&q=&page_token=&with_path=` | — | `{ "items": DriveItem[], "next_page_token", "incomplete", "path" }` |
+| `POST` | `/api/v1/projects/{id}/imports` | `{ "provider": "google", "ids": [...], "label"? }` | `202` `DriveImport` |
+| `GET` | `/api/v1/projects/{id}/imports` | — | `{ "imports": DriveImport[] }`, newest first |
+| `GET` | `/api/v1/projects/{id}/imports/{job_id}` | — | `DriveImport` |
+| `POST` | `/api/v1/projects/{id}/imports/{job_id}/cancel` | — | `DriveImport` |
+| `GET` | `/api/v1/projects/{id}/linked-folders` | — | `{ "folders": [{ "id", "name", "drive_id", "linked_at", "last_synced_at" }] }` |
+| `POST` | `/api/v1/projects/{id}/linked-folders/sync` | `{ "ids"? }` | `202` `DriveImport`; `404` if none is linked |
+| `DELETE` | `/api/v1/projects/{id}/linked-folders/{folder_id}` | — | `{ "unlinked": true }` |
+
+```
+DriveItem {
+  id, name, mime, folder: bool, supported: bool, modified, size, owner,
+  icon_link, url, drive_id, shortcut: bool
+}
+DriveImport {
+  id, project_id, provider, label,
+  status: "listing"|"importing"|"saving"|"done"|"cancelled"|"failed",
+  found, total, done, imported, updated, skipped: { reason: count },
+  failed, failures: [{ name, reason }], current, capped, too_deep,
+  limits: { max_depth: 5, max_files: 500 }, folders, error,
+  started_at, finished_at
+}
+```
+
+- `place` is `my-drive`, `shared-with-me`, `starred`, `recent` or
+  `drive:<shared drive id>`. Pages hold 50 items, folders first. Every request
+  includes shared drives; inside one it is scoped to it. `q` searches names
+  in the place, or in the open folder only. `with_path=true` adds the
+  folders from the place down to `folder`, for breadcrumbs.
+- An import takes up to 200 file and folder ids. Folders are read
+  recursively, five levels deep at most, and an import reads 500 files at
+  most. Files already in the project (same Drive id) are skipped when
+  unchanged and updated in place when changed. Skip reasons: `video`,
+  `image`, `audio`, `archive`, `other` (types NOVA cannot read),
+  `unchanged`, `too_large`, `no_text`, `limit`.
+- A failure on one file does not stop the others; rate limits (`429`, or
+  `403` with a rate-limit reason) are retried with a growing wait. The brain
+  is indexed once, at the end.
+- Progress is also sent on `GET /api/v1/events` as
+  `{ "type": "import", "job": DriveImport }`, a few times a second at most.
+- Imports are kept in memory: a restart of the API forgets running and
+  finished ones (what they added stays). Linked folders are kept.
+- Each of these answers `409` when Google is not signed in.
 
 ---
 

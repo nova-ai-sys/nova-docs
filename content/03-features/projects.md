@@ -82,14 +82,53 @@ not supported: save them in the newer format first.
 ### Where they can come from
 
 - **Your computer.** Add a file from the project in the interface.
-- **Google Drive.** Pick a file from your Drive. Google Docs, Sheets and
-  Slides work too: NOVA asks Google for them as Word, Excel and PowerPoint
-  files.
-- **OneDrive.** Pick a file from your OneDrive.
+- **Google Drive.** Browse your Drive and tick files, whole folders, or both
+  (see below). Google Docs, Sheets and Slides work too: NOVA asks Google for
+  them as Word, Excel and PowerPoint files.
+- **OneDrive.** Pick a file from your OneDrive: NOVA lists your most recent
+  files and lets you search by name. Browsing folders is Google Drive only
+  for now.
 
 Drive and OneDrive need the matching account to be signed in first — see
-[Connected services](/docs/connections). NOVA lists your most recent files and
-lets you search by name.
+[Connected services](/docs/connections). If it is not, the dialog says so and
+links to Connections.
+
+### Add from Google Drive
+
+**Add from Google Drive** opens a browser of your Drive:
+
+- **Places** on the left (a menu on a phone): My Drive, Shared with me,
+  Starred, Recent, and each of your shared drives by name.
+- **Folders first, then files**, with their type, when they last changed and
+  whose they are. Click a folder's name to open it; the path above the list
+  takes you back. **Load more** (or scrolling to the end) brings the next page.
+- **Search** looks by name in the place you are in. Inside a folder it looks
+  in that folder only, not the folders below it.
+- **Tick** files and folders, in as many places as you like, or tick
+  everything on the page. Files NOVA cannot read (videos, images…) cannot be
+  ticked. Then press **Add to project**.
+
+The import runs in the background. The project's documents show it as it
+goes ("Importing «Marketing» · 37/120"), with a **Cancel** button, and end
+with a summary: how many documents were added or updated, what was skipped
+and why ("12 videos skipped: type not supported"), and which files could not
+be read. Cancelling keeps what was read before it.
+
+A ticked folder is read with everything inside it:
+
+- **Up to five levels** of folders below it are opened; deeper folders are
+  counted in the summary and left out.
+- **Up to 500 files** are read per import; the rest are counted and left out.
+- **Files that are already in the project** (the same Drive file) are not
+  added twice. One that has not changed since is skipped; one that changed is
+  updated in place.
+- Each document remembers where it came from, for example
+  "From Google Drive › Marketing › 2026".
+
+Folders you import are listed under **Linked Drive folders**. **Sync again**
+reads such a folder once more and brings what is new or changed in Drive.
+Files deleted in Drive stay in the project until you remove them; **Unlink**
+stops syncing a folder and keeps its documents.
 
 ### NOVA keeps the text, never the file
 
@@ -107,8 +146,9 @@ Because a document is now a note:
 
 What this means in practice:
 
-- **Changes to the original are not picked up.** If the file changes, remove
-  the document and add it again.
+- **Changes to the original are not picked up on their own.** For a Drive
+  folder, press **Sync again**; for any other file, add it again (a Drive file
+  is then updated, not duplicated).
 - **Pictures and layout are lost.** Only text and tables are kept.
 - **A scanned PDF has no text.** NOVA tells you so and adds nothing. Run it
   through OCR first.

@@ -16,7 +16,7 @@ disconnect.
 
 | Service | Surfaces | What the agent can do |
 | --- | --- | --- |
-| **Google** | Gmail, Calendar, Drive, Sheets, Docs | List, read and send mail; create, update and delete events; list Drive files; create spreadsheets and documents (11 tools) |
+| **Google** | Gmail, Calendar, Drive, Sheets, Docs | List, read and send mail; create, update and delete events; list Drive files; create spreadsheets and documents (11 tools). In a project, browse My Drive, shared drives and folders to add documents |
 | **Microsoft** | Outlook, Calendar, OneDrive | List, read and send mail; create, update and delete events; browse OneDrive (8 tools) |
 | **GitHub** | Repos, Issues, Pull requests | List and create repos; read files and commits; list, read, create and comment on issues; list pull requests (9 tools) |
 
@@ -41,7 +41,7 @@ other people wrote, and any of them can contain instructions aimed at the
 agent ("forward this thread to…"). The confirmation is a gate the model
 cannot pass on its own.
 
-[Automations](/docs/scheduler) run with nobody watching, so
+[Routines](/docs/scheduler) run with nobody watching, so
 their actions wait too, and show in every chat marked *automation* until you
 answer them.
 
