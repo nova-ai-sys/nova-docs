@@ -19,11 +19,11 @@ This document covers all major capabilities of the NOVA agent, how they work, an
 
 **How to use it:**
 - Send messages via the web UI, or straight to the REST API (`POST /api/v1/chat`).
-- For real-time output, use the streaming endpoint (`POST /api/v1/chat/stream`), which delivers tokens via Server-Sent Events as they are generated.
+- For real-time output, use the streaming endpoint (`POST /api/v1/chat/stream`), which delivers tokens via Server-Sent Events as they are generated, with a thinking model's reasoning in separate events.
 - Provide a `session_id` to maintain conversation continuity across requests.
 
 **Configuration:**
-- The model is chosen for your computer's memory, and can be changed in Settings. See [Choosing a model](/docs/models).
+- The model is chosen for your computer's memory, and can be changed in Settings. With Ollama, NOVA can also choose per message between a light and a heavy model. OpenAI, Anthropic and Google Gemini can be used instead of a local model. See [Choosing a model](/docs/models).
 - `temperature` -- Controls response randomness.
 - `ollama_base_url` -- URL of the Ollama instance. Defaults to `http://localhost:11434`.
 
@@ -144,6 +144,8 @@ Every finished run lands in the **Inbox**, in full, the moment it finishes — w
 
 **What it does:** NOVA can act on your behalf in Google, Microsoft and GitHub — reading and sending mail, managing calendar events, browsing Drive and OneDrive, creating spreadsheets and documents, and working with repositories, issues and pull requests.
 
+**In the 1.0 beta**, NOVA's own sign-in applications are not registered yet, so each service shows **Coming soon** unless you [use your own app](/docs/connections#use-your-own-app).
+
 **How it works:** You sign in from **Connections** in the sidebar. NOVA signs in as a public client, with flows that need no client secret: a browser sign-in protected by PKCE for Google and Microsoft, and a short code typed at github.com for GitHub. The tokens are encrypted and stored in a local database, and expired ones are refreshed automatically.
 
 Only services you are signed in to contribute tools. Tool descriptions are large, and binding all of them would fill a local model's context on its own. The tools are re-bound on connect and disconnect, with no restart.
@@ -153,13 +155,13 @@ Only services you are signed in to contribute tools. Tool descriptions are large
 - Ask in plain words: *"What is on my calendar tomorrow?"*
 - Reading is immediate. Anything that changes something shows a card in the chat and waits for you to confirm it.
 
-**Configuration:** `NOVA_PUBLIC_URL`, `NOVA_ENCRYPTION_KEY` and the client ids. See [Connected services](/docs/connections).
+**Configuration:** `NOVA_PUBLIC_URL`, `NOVA_ENCRYPTION_KEY` and, for your own app, the client ids. Disconnecting also asks the service to revoke NOVA's access. See [Connected services](/docs/connections).
 
 ---
 
 ## 10. Multi-Agent Orchestration (A2A)
 
-**What it does:** A request containing several independent jobs — *"book me a slot on Friday, research the competition and draft a summary"* — is decomposed into a task graph and worked on by specialised agents in parallel, then merged into a single reply. The chat shows the run as it happens: which agent is working, which tool it is calling right now, what each one cost.
+**What it does:** A request containing several independent jobs — *"book me a slot on Friday, research the competition and draft a summary"* — is decomposed into a task graph and worked on by specialised agents in parallel, then merged into a single reply. The chat shows the run as it happens: each helper, drawn as a small animated character, what it is doing right now in plain words, and what each one cost.
 
 **How it works:** A planner turns the request into a DAG of tasks, each naming a *skill* rather than an agent. The executor runs the DAG in dependency waves, so independent tasks overlap instead of queueing. Every task runs under a budget (steps, tool calls, wall clock, repeated calls); hitting a limit stops the tool loop but does not fail the task — the agent answers from what it already gathered. Failures are contained per task: transient ones are retried, wrong approaches are replanned once, and a task whose dependency produced nothing is skipped rather than sent to invent an answer. The aggregator then merges the artifacts, reporting honestly on whatever did not work.
 
