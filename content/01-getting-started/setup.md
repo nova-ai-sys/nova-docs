@@ -303,9 +303,12 @@ Instead of `make down` and `make logs`: `docker compose down` and
 window before `docker compose up`, or put `NOVA_WORKSPACE=C:\Users\<you>\NOVA`
 in `.env`.
 
-**From your phone:** on the same Wi-Fi, open `http://<your-mac's-address>:5173`.
-Find the address in System Settings → Wi-Fi → Details (for example
-`192.168.1.20`).
+**From your phone:** NOVA has no login, so it answers this computer only. To
+open it from a phone on the same Wi-Fi, add `NOVA_UI_BIND=0.0.0.0` and
+`NOVA_ALLOW_LAN=true` to `.env`, run `make up` again, and open
+`http://<your-mac's-address>:5173`. Find the address in System Settings →
+Wi-Fi → Details (for example `192.168.1.20`). Anyone on that Wi-Fi can then
+use NOVA, so only do it on a network you trust.
 
 ## Step 4b. Or run NOVA natively
 
@@ -394,11 +397,18 @@ on its own — run `make api` in `nova-api` and `npm run dev` in
 `nova-frontend` instead. The chat page forwards everything under `/api` to
 port 8000, so both must be running.
 
-One difference from Docker: natively, code the agent writes runs **on your
-computer with your permissions**, limited but not isolated. NOVA warns about this in
-the API's log when it starts. To keep the sandbox, set
-`CODE_EXEC_MODE=disabled` in `.env`, or run only the sandbox container and
-point NOVA at it — see [Code Execution](/docs/code-execution).
+Natively, NOVA answers this computer only (`127.0.0.1`). To use it from a
+phone on the same Wi-Fi, start it with `NOVA_ALLOW_LAN=true make dev`: that
+opens both the API and the chat page to your network, and anyone on it can
+use NOVA.
+
+One difference from Docker: natively, code the agent writes runs on your
+computer. On a Mac it runs inside macOS's own sandbox (no internet, no access
+to your files outside the workspace), with nothing to install. On Linux it
+runs **with your permissions**, limited but not isolated, so NOVA asks you to
+confirm each run first and warns about it in the API's log. To isolate it
+there, run only the sandbox container and point NOVA at it, or set
+`CODE_EXEC_MODE=disabled` — see [Code Execution](/docs/code-execution).
 
 **On Windows, the Python tool cannot run code natively yet:** its limits on the
 running code use parts of Python that only exist on macOS and Linux, so every
@@ -473,10 +483,11 @@ Every setting, with its default, is in the
 | `NOVA_REASONING` | _(model default)_ | Force thinking mode on or off for models that have one |
 | `NOVA_TEMPERATURE` | `0.7` | Creativity, 0–2 |
 | `TAVILY_API_KEY` | _(none)_ | Better web search |
-| `CODE_EXEC_MODE` | `subprocess` | Where generated code runs: `sandbox`, `subprocess` or `disabled` (Docker always uses `sandbox`) |
+| `CODE_EXEC_MODE` | `seatbelt` on macOS, otherwise `subprocess` | Where generated code runs: `seatbelt`, `sandbox`, `subprocess` or `disabled` (Docker always uses `sandbox`) |
 | `NOVA_WORKSPACE_DIR` | `~/NOVA` | The only folder the file tools may read |
 | `NOVA_SYS_DIR` | `nova-sys`, next to the repositories | The folder that holds the brain |
 | `NOVA_CONFIRM_ACTIONS` | `on` | Ask before sending, creating or deleting anything on a connected service |
+| `NOVA_ALLOW_LAN` | `false` | `true` opens NOVA to your local network; it has no login |
 | `NOVA_PLANNER_GATE` | `on` | Skip the multi-agent planner for short, single-job messages |
 | `NOVA_PUBLIC_URL` | `http://localhost:5173` | Base URL for sign-in redirects of connected services |
 | `NOVA_LOG_LEVEL` | `INFO` | `DEBUG` for much more detail in the logs |
@@ -486,14 +497,16 @@ Docker-only settings, read from `.env` or your shell:
 | Setting | Default | What it does |
 |---------|---------|--------------|
 | `NOVA_UI_PORT` | `5173` | Port of the chat page |
+| `NOVA_UI_BIND` | `127.0.0.1` | Address that port is published on; `0.0.0.0` (with `NOVA_ALLOW_LAN=true`) for your network |
 | `NOVA_WORKSPACE` | `~/NOVA` | Folder shared with NOVA as its workspace (read-only) |
 | `NOVA_DATA_DIR` | `./data` | Where NOVA keeps chats, settings and connections |
 | `NOVA_SYS_DIR` | `../nova-sys` | The folder that holds the brain |
 | `NOVA_DOCKER_OLLAMA_URL` | `http://host.docker.internal:11434` | Ollama, as seen from inside the container |
 
 For multi-agent budgets (`NOVA_TASK_MAX_*`) and connecting other agents
-(`NOVA_A2A_PEERS`), see [Multi-agent](/docs/multi-agent). External tool
-servers go in `mcp_servers.json` — see [MCP](/docs/mcp).
+(`NOVA_A2A_PEERS`, `NOVA_A2A_TOKEN`), see [Multi-agent](/docs/multi-agent).
+NOVA connects to no external tool server until you add one to
+`mcp_servers.json` — see [MCP](/docs/mcp).
 
 ## Troubleshooting
 

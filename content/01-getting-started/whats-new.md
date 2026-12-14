@@ -23,6 +23,7 @@ This release changes how NOVA remembers. Everything else follows from that.
 | Automations written as cron expressions | Automations described as a plain schedule: once, daily, weekly, monthly or every so often | [Automations](/docs/scheduler) |
 | One fixed default model | A refreshed catalogue, a default chosen for your computer's memory, and a mark on the models that fit | [Choosing a model](/docs/models) |
 | A long `.env` file to fill in | NOVA runs without one. Six settings cover most needs | [Configuration reference](/docs/configuration) |
+| Reachable from the whole home network, keys stored in plain text next to the data | **Safer defaults**: this computer only unless you opt in, API keys encrypted, the encryption key in your keychain, generated code sandboxed on a Mac, no remote MCP server, A2A behind a token, disconnect revokes access | [Configuration reference](/docs/configuration) |
 
 The interface was redesigned as well: light and dark themes and a sidebar on
 the left with Chat, Projects, Brain, Automations, Connections, Personalisation
@@ -37,6 +38,19 @@ Two honest notes about this release:
 - **Voice is not available.** It is the next thing on the roadmap.
 
 ## Upgrading from an older version
+
+**Security changes you may notice.** Nothing to do for most people; your
+settings, keys and connections carry over.
+
+- API keys in `data/settings.json` are encrypted in place on the first start,
+  and `data/.connection_key` is moved to your keychain (or a key file outside
+  `data/`) once NOVA has checked it opens your tokens. On a Mac you may be
+  asked once whether Python may use the keychain: choose **Always Allow**.
+- NOVA answers this computer only. If you used it from your phone, set
+  `NOVA_ALLOW_LAN=true` (with Docker, also `NOVA_UI_BIND=0.0.0.0`).
+- `mcp_servers.json` is no longer shipped. To keep the LangChain docs server,
+  copy `mcp_servers.example.json` to `mcp_servers.json`.
+- Other agents need `NOVA_A2A_TOKEN` to send NOVA tasks.
 
 Update the code of `nova-api` and `nova-frontend`, then start NOVA as usual
 (`make up` or `make dev`). The move to the brain happens **on its own, the

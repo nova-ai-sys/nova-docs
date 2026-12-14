@@ -39,8 +39,14 @@ connections are unchanged — only the model behind them differs.
 
 With the default local model, yes: chats, the brain and your documents' text
 live on your own disk, and there is no telemetry. Anything that leaves the
-machine is something you switched on — a cloud model provider, web search, an
-external MCP server, or a connected account.
+machine is something you switched on — a cloud model provider, an external
+MCP server, or a connected account — plus web search, which is on by default
+and sends your search queries to DuckDuckGo (or Tavily, with a key).
+
+NOVA has no login, so by default it answers this computer only; the local
+network is opt-in (`NOVA_ALLOW_LAN=true`). Cloud API keys and sign-in tokens
+are stored encrypted, with the key kept in your system's keychain rather than
+next to them. See [Configuration](/docs/configuration).
 
 Two things to keep in mind. The brain is plain text, **not encrypted**, like
 any Obsidian vault, so anyone who can read your files can read it. And with a
@@ -63,10 +69,16 @@ set one id per service once, or use an application of your own.
 
 ### Where are my sign-in tokens stored?
 
-Encrypted in a local SQLite database, `data/nova_connections.db`, under
-`NOVA_ENCRYPTION_KEY`. They never go in the brain. Expired access tokens are
-refreshed automatically. Disconnecting deletes NOVA's copy; to revoke access
-entirely, also remove the app from the provider's own permissions page.
+Encrypted in a local SQLite database, `data/nova_connections.db`. The key is
+kept in your system's keychain (or a key file outside `data/`, or
+`NOVA_ENCRYPTION_KEY`), not next to the tokens. They never go in the brain.
+Expired access tokens are refreshed automatically.
+
+Disconnecting asks the service to revoke NOVA's access, then deletes NOVA's
+copy. Google revokes it; GitHub does when you use your own app (NOVA's
+built-in GitHub sign-in has no secret to revoke with); Microsoft offers no way
+to do it from NOVA. When the service does not confirm, NOVA says so and links
+the page where you remove the app yourself.
 
 ### The agent says it can't send an email even though I connected Google.
 

@@ -257,10 +257,12 @@ Module: `tools/web_search.py`
 
 ## Code Execution
 
-`execute_python` runs generated code in one of three places, set by
+`execute_python` runs generated code in one of four places, set by
 `CODE_EXEC_MODE`: the isolated `sandbox` container (no network, read-only
-filesystem, the Docker Compose default), a limited `subprocess` on the host
-(the native default), or nowhere (`disabled`). Every run gets a fresh
+filesystem, the Docker Compose default), macOS's built-in sandbox via
+`sandbox-exec` (`seatbelt`, the native default on a Mac), a limited
+`subprocess` on the host (the native default elsewhere, each run confirmed by
+the user first), or nowhere (`disabled`). Every run gets a fresh
 directory, an empty environment, a timeout that kills its whole process group
 and capped output. Details in [Code Execution](/docs/code-execution).
 
@@ -304,7 +306,8 @@ to the machine.
 | **Projects**, chat-to-project links and **reviews** | `projects`, `session_projects`, `reviews` tables | SQLite (`aiosqlite`) | `data/nova_memory.db` | `MEMORY_DB_PATH` |
 | **Connections** (encrypted tokens and app credentials) | SQLite | SQLite | `data/nova_connections.db` | `CONNECTIONS_DB_PATH` |
 | **Automations + run logs** | SQLite | SQLite (`aiosqlite`) | `data/nova_scheduler.db` | `SCHEDULER_DB_PATH` |
-| **Runtime settings** changed in the UI | JSON | Plain file | `data/settings.json` | — |
+| **Runtime settings** changed in the UI | JSON | Plain file, API keys encrypted, `0600` | `data/settings.json` | `NOVA_SETTINGS_PATH` |
+| **Encryption key** for tokens and API keys | Fernet key | OS keychain, or a `0600` file outside `data/` | Keychain entry `NOVA`, or `NOVA_KEY_DIR/connection.key` | `NOVA_ENCRYPTION_KEY` |
 | **Actions awaiting confirmation** | JSON | Plain file | `data/pending_actions.json` | `ACTIONS_PATH` |
 
 ```
@@ -317,8 +320,12 @@ nova-api/data/
   nova_memory.db      # SQLite: projects, chat-to-project links, reviews
   nova_connections.db # SQLite: encrypted tokens and app credentials
   nova_scheduler.db   # SQLite: automations + execution logs
-  settings.json       # Settings changed in the UI
+  settings.json       # Settings changed in the UI (API keys encrypted)
 ```
+
+The key that encrypts tokens and API keys is not in `data/`: it lives in the
+system keychain, or in a key file in a per-user folder (see
+[Configuration](/docs/configuration#secrets-and-the-encryption-key)).
 
 **Notes**
 
