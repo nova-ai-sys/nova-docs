@@ -42,8 +42,9 @@ named after it in lower case with hyphens (`projects/tax-return/`), with a
 note called `project.md` inside. If the name is already taken, a number is
 added (`tax-return-2`).
 
-Renaming a project changes its name in the interface. The folder on disk keeps
-the name it was created with, so links in your notes do not break.
+Renaming a project changes its name in the interface and the title of its
+`project.md`. The folder on disk keeps the name it was created with, so links
+in your notes do not break.
 
 ## Give a project instructions
 
@@ -182,6 +183,13 @@ indexed yet.
 
 - **Remove a document:** from the project in the interface, or delete its note
   from `projects/<name>/documents/`.
+- **Remove several at once:** tick the documents in the project's list (or
+  **Select all**), then **Remove the selected documents**. NOVA asks first,
+  naming up to five of them. It deletes the text it read from them, which is
+  their notes in the brain, and stops using them; your original files and
+  other notes are not touched. If some cannot be removed, NOVA says how many
+  were, and the rest stay selected so you can try again. **Esc** clears the
+  selection.
 - **Delete a project:** its chats are kept and go back to your list of recent
   chats. NOVA asks whether to also forget what it learnt in the project:
   - **No:** the project disappears from the interface, and its folder of notes

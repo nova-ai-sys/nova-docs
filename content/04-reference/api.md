@@ -23,6 +23,8 @@ All endpoints return JSON unless otherwise noted. Errors follow the format `{"de
 - [Brain](#brain)
 - [Review panel](#review-panel)
 - [Scheduler](#scheduler)
+- [Inbox](#inbox)
+- [Live events](#live-events)
 - [A2A (agent-to-agent)](#a2a-agent-to-agent)
 - [Health](#health)
 
@@ -86,11 +88,13 @@ Send a message and receive the response as a Server-Sent Events (SSE) stream.
 
 | Event | Data | Description |
 |-------|------|-------------|
-| `token` | `{"content": "..."}` | Partial response token |
+| `token` | `{"content": "..."}` | A piece of the answer. Answer text only: a thinking model's reasoning never arrives here |
+| `reasoning` | `{"content": "..."}` | A piece of the model's reasoning, shown apart from the answer |
+| `reset` | `{"content": "...", "reasoning": "..."}` | Replaces everything received so far, when text that streamed as answer turns out to be reasoning (or the other way round) |
 | `tool_start` | `{"name": "calculator", "task_id": "T1"}` | Tool invocation started. `task_id` is present only during an orchestrated run |
 | `tool_end` | `{"name": "calculator", "result": "...", "task_id": "T1"}` | Tool invocation completed |
 | `status` | `{"message": "..."}` | Status update |
-| `done` | `{"response": "...", "tools_used": [...], "token_usage": {...}, "total_tokens": N, "iteration_count": N, "elapsed_seconds": N, "cancelled": false}` | Final complete response |
+| `done` | `{"response": "...", "reasoning": "...", "reasoning_seconds": N, "tools_used": [...], "token_usage": {...}, "total_tokens": N, "iteration_count": N, "elapsed_seconds": N, "model": "qwen3:4b", "route_reason": "simple", "cancelled": false}` | Final complete response. `model` is the model that answered; `route_reason` says why it was chosen when [automatic choice](/docs/models#choose-the-model-automatically) is on (`simple`, `attachments`, `project`, `code`, `long`, `keyword:…`, `escalated:plan`, `escalated:error`…). `reasoning` and `reasoning_seconds` are `null` when the model did not think |
 | `error` | `{"message": "..."}` | Error occurred |
 | `cancelled` | `{}` | Emitted just before `done` when the user pressed stop |
 
@@ -138,6 +142,11 @@ Retrieve the conversation history for a session.
   ]
 }
 ```
+
+An assistant message can also carry `elapsed_seconds`, `token_usage`, `model`
+and `route_reason` (as in the `done` event) and `reasoning` and
+`reasoning_seconds`, the reasoning kept apart from `content`. Replies saved
+before reasoning was separated are split when the history is loaded.
 
 An assistant message produced by an orchestrated turn also carries `run_id` and
 the `plan` behind it, so a reloaded conversation can redraw each reply's agent
@@ -277,11 +286,20 @@ Get the current LLM configuration.
   "openai_key_set": false,
   "anthropic_key_set": false,
   "openai_key_masked": "",
-  "anthropic_key_masked": ""
+  "anthropic_key_masked": "",
+  "gemini_key_set": false,
+  "gemini_key_masked": "",
+  "routing_enabled": false,
+  "light_model": "qwen3:4b",
+  "heavy_model": "qwen3:14b"
 }
 ```
 
 API keys are never returned, only whether one is set and a masked form.
+`provider` is `ollama`, `openai`, `anthropic` or `gemini`. With Ollama,
+`light_model` comes back as `qwen3:4b` when none was chosen and that model is
+installed, and empty when no light model is available; `heavy_model` is the
+model that will actually be used (the active one when none was chosen).
 
 ---
 
@@ -303,9 +321,17 @@ each one is set, with a masked hint.
   "temperature": 0.5,
   "ollama_base_url": "http://localhost:11434",
   "openai_api_key": "sk-…",
-  "anthropic_api_key": "sk-ant-…"
+  "anthropic_api_key": "sk-ant-…",
+  "gemini_api_key": "AIza…",
+  "routing_enabled": true,
+  "light_model": "qwen3:4b",
+  "heavy_model": "qwen3:14b"
 }
 ```
+
+`light_model` and `heavy_model` are Ollama model names, up to 200 characters;
+an empty string means "choose for me". `POST /api/v1/providers/test` checks a
+key for `openai`, `anthropic` or `gemini` and lists the models it opens.
 
 **Response:** Updated settings object (same shape as GET).
 
@@ -454,9 +480,14 @@ whatever the provider answered.
 `revocation` is `revoked`, `failed` (the provider did not confirm),
 `unsupported` (Microsoft, and GitHub through NOVA's built-in client, which has
 no secret to revoke with) or `none` (nothing was connected). When `revoked` is
-false, `manage_url` is the page where the user removes NOVA's access by hand.
+false, `manage_url` is the page where the user removes NOVA's access by hand
+(it is sent when `revoked` is true as well).
 
 ### Your own application
+
+The interface no longer has a form for these; they remain for scripts and for
+applications saved by older versions. See
+[Use your own app](/docs/connections#use-your-own-app).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -514,6 +545,7 @@ ProjectDocument {
 | `POST` | `/api/v1/projects/{id}/documents` | multipart `file` | `ProjectDocument` |
 | `POST` | `/api/v1/projects/{id}/documents/remote` | `{ "provider": "google"\|"microsoft", "file_id" }` | `ProjectDocument` |
 | `DELETE` | `/api/v1/projects/{id}/documents/{document_id}` | — | `{ "deleted": true }` |
+| `POST` | `/api/v1/projects/{id}/documents/delete` | `{ "ids": [...] }`, 1 to 200 | `{ "deleted": [...], "failed": [...] }`. Removes several documents at once; duplicates are ignored, and an id that is not a document of this project is listed in `failed`. The index is updated once |
 | `GET` | `/api/v1/connections/{provider}/files?q=` | — | `{ "files": [{ "id", "name", "mime", "modified", "url" }] }` |
 
 - Accepted types: `pdf`, `txt`, `md`, `docx`, `xlsx`, `csv`, `pptx`. Anything
@@ -647,7 +679,8 @@ Contradictions between notes, and the user's rulings. See
 Review {
   id, status: "open"|"resolved"|"dismissed", summary,
   sources: [{ path, title, excerpt }], comment: string|null,
-  created_at, resolved_at: string|null
+  created_at, resolved_at: string|null,
+  resolved_by: "user"|"nova"|null   // "nova": settled as newer information, or set aside by Check again
 }
 ```
 
@@ -656,13 +689,16 @@ Review {
 | `GET` | `/api/v1/brain/reviews?status=` | — | `{ "reviews": Review[], "open": number }`. `status` is `open`, `resolved` or `dismissed`; omitted lists all |
 | `POST` | `/api/v1/brain/reviews/{id}/resolve` | `{ "comment" }` | `Review`. Saves the comment as a note in `reviews/` |
 | `POST` | `/api/v1/brain/reviews/{id}/dismiss` | — | `Review` |
-| `POST` | `/api/v1/brain/reviews/scan` | — | `{ "started": bool }`. Checks the 200 most recently changed notes in the background; `false` if a scan is already running |
+| `POST` | `/api/v1/brain/reviews/scan` | — | `{ "started": bool }`. Checks the lasting facts among the 200 most recently changed notes in the background; `false` if a scan is already running |
+| `GET` | `/api/v1/brain/reviews/scan` | — | `{ "running": bool }` |
+| `POST` | `/api/v1/brain/reviews/recheck` | — | `{ "checked", "kept", "dismissed", "resolved" }`. Judges every open review again under the current rules: sets aside those that are no longer a conflict, settles those that are a newer fact, keeps the rest |
 
 ---
 
 ## Scheduler
 
-[Automations](/docs/scheduler): prompts that run on a schedule. Every endpoint
+[Routines](/docs/scheduler): prompts that run on a schedule. The interface
+calls them routines; these endpoints keep their older names. Every endpoint
 that returns text for people accepts `?lang=en` or `?lang=es` for the wording
 of `human` and of failure reasons.
 
@@ -697,10 +733,11 @@ send its whole state.
 | `POST` | `/api/v1/scheduler/tasks` | Create a task. `201` with the `Task` |
 | `GET` | `/api/v1/scheduler/tasks/{task_id}` | One `Task` |
 | `PUT` | `/api/v1/scheduler/tasks/{task_id}` | Partial update. Fields left out or sent as `null` stay as they are |
-| `DELETE` | `/api/v1/scheduler/tasks/{task_id}` | Delete the task |
+| `DELETE` | `/api/v1/scheduler/tasks/{task_id}` | Delete the task, with its run history and its inbox results |
+| `POST` | `/api/v1/scheduler/tasks/{task_id}/run` | Run it now. `202` with `{ "started": true, "task_id" }`; `409` if it is already running. The result arrives in the [inbox](#inbox) |
 | `GET` | `/api/v1/scheduler/tasks/{task_id}/logs` | The task's run history, newest first |
-| `GET` | `/api/v1/scheduler/templates` | The ready-made automations. Creates nothing |
-| `POST` | `/api/v1/scheduler/parse` | Read an automation out of a sentence. Creates nothing |
+| `GET` | `/api/v1/scheduler/templates` | The ready-made routines. Creates nothing |
+| `POST` | `/api/v1/scheduler/parse` | Read a routine out of a sentence. Creates nothing |
 
 ### POST /api/v1/scheduler/tasks
 
@@ -773,8 +810,11 @@ disagree. New clients should send `schedule`.
 ```
 
 Nothing is created: show the result, let the user confirm, then call
-`POST /scheduler/tasks`. A sentence NOVA cannot turn into an automation
-answers `422` with a suggestion in `detail`.
+`POST /scheduler/tasks`. A sentence that only says when ("every weekday at
+9") answers `200` with an empty `name` and `prompt`: ask the user what NOVA
+should do. A sentence NOVA cannot turn into a routine answers `422` with a
+suggestion in `detail` and a stable `code`: `no_schedule`, `past`,
+`need_time` or `bad_timezone`.
 
 ### GET /api/v1/scheduler/templates
 
@@ -833,10 +873,64 @@ or is `null`.
 - `succeeded` is `true` or `false` once the run has ended and `null` while it
   is running.
 - `result` is the answer shortened for a list; `result_summary` keeps up to
-  2,000 characters.
+  2,000 characters. The whole answer is served by the [inbox](#inbox).
 - `failure_reason` says why a run failed in plain language; `error` keeps the
   raw text. A run cut short because NOVA was closed has the error
   `interrupted`.
+
+---
+
+## Inbox
+
+The finished runs of every routine, with their whole answer. See
+[Routines and the inbox](/docs/scheduler#the-inbox). Every endpoint accepts
+`?lang=en` or `?lang=es` for the wording of failure reasons.
+
+```
+InboxItem {
+  id,                       // the run's id
+  task_id, task_name,
+  status: "success"|"error",
+  started_at, finished_at,
+  text,                     // the whole answer, or a plain reason for a failure
+  read: bool
+}
+```
+
+| Method | Endpoint | Answers |
+|--------|----------|---------|
+| `GET` | `/api/v1/inbox?limit=30&offset=0` | `{ "items": InboxItem[], "total", "unread" }`, newest first. `limit` is 1 to 200 |
+| `GET` | `/api/v1/inbox/unread-count` | `{ "count" }` |
+| `POST` | `/api/v1/inbox/read-all` | `{ "updated" }` |
+| `POST` | `/api/v1/inbox/{id}/read` | `{ "read": true }`; `404` if it is not in the inbox |
+| `DELETE` | `/api/v1/inbox/{id}` | `{ "deleted": true }`. Removes it from the inbox only: the run stays in the routine's logs |
+
+A run still under way is not in the inbox. A run cut short because NOVA was
+closed appears, unread, as a failure.
+
+---
+
+## Live events
+
+### GET /api/v1/events
+
+A Server-Sent Events stream the interface keeps open to hear about things that
+happen outside a chat. Each message is one `data:` line of JSON with a `type`;
+there are no named SSE events.
+
+| `type` | Data | When |
+|--------|------|------|
+| `ping` | `{ "type": "ping" }` | At once, then after every 20 seconds without another event |
+| `inbox` | `{ "type": "inbox", "id", "task_id", "task_name", "status", "preview" }` | A routine run finished. `preview` is the start of the result (or of the reason it failed), at most 120 characters |
+| `import` | `{ "type": "import", "job": DriveImport }` | Progress of a [Google Drive import](#google-drive-browse-and-import) |
+
+A client that falls too far behind is dropped and its stream ends; reconnect
+and fetch the unread count again. The interface retries with a growing wait,
+up to 30 seconds.
+
+```bash
+curl -N http://localhost:8000/api/v1/events
+```
 
 ---
 
