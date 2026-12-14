@@ -2,7 +2,7 @@
 title: Tech Stack
 slug: tech-stack
 category: Reference
-order: 3
+order: 4
 icon: Database
 summary: The libraries NOVA is built on, on both the Python and the TypeScript side.
 ---
@@ -23,12 +23,16 @@ summary: The libraries NOVA is built on, on both the Python and the TypeScript s
 | `mcp` | >= 1.0 | MCP protocol implementation |
 | `tiktoken` | >= 0.9.0 | Count tokens (for cost tracking) |
 | `pandas` | >= 2.2.0 | Read CSV files |
-| `openpyxl` | >= 3.1.0 | Read Excel files |
+| `openpyxl` | >= 3.1.0 | Read Excel files, in the workspace and in project documents |
 | `python-dotenv` | >= 1.1.0 | Load `.env` configuration |
-| `chromadb` | >= 0.6.0 | Vector database for RAG |
-| `pymupdf` | >= 1.25.0 | PDF parsing for document ingestion |
-| `aiosqlite` | >= 0.20.0 | Async SQLite for memory and scheduler |
-| `apscheduler` | >= 3.10.0 | Task scheduling (cron + interval) |
+| `chromadb` | >= 1.0.0 | Vector index over the brain's notes |
+| `pymupdf` | >= 1.25.0 | Text extraction from PDFs |
+| `python-docx` | >= 1.1.0 | Text extraction from Word documents |
+| `python-pptx` | >= 1.0.0 | Text extraction from PowerPoint decks |
+| `pyyaml` | >= 6.0 | Front matter of the brain's notes |
+| `watchfiles` | >= 1.0 | Picks up notes edited outside NOVA |
+| `aiosqlite` | >= 0.20.0 | Async SQLite for projects, reviews and the scheduler |
+| `apscheduler` | >= 3.10, < 4 | Runs routines on their schedule |
 | `structlog` | >= 24.0.0 | Structured logging |
 | `tavily-python` | >= 0.5.0 | Web search API (optional) |
 | `duckduckgo-search` | >= 7.0.0 | Free web search fallback |
@@ -94,7 +98,7 @@ ChromaDB provides persistent storage out of the box, runs in-process with no sep
 
 ### APScheduler over Celery
 
-APScheduler is lightweight and async-native, backed by SQLite via SQLAlchemy. No external message broker (Redis, RabbitMQ) needed. Ideal for single-process deployments where the scheduler lives alongside the API.
+APScheduler is lightweight and async-native. NOVA keeps the tasks in its own SQLite table and re-adds them to the scheduler on every start. No external message broker (Redis, RabbitMQ) needed. Ideal for single-process deployments where the scheduler lives alongside the API.
 
 ### structlog over stdlib logging
 

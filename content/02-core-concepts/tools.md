@@ -13,7 +13,7 @@ Tools are functions that NOVA can use to do things it can't do by just thinking 
 
 When you ask NOVA a question, it decides if it can answer from memory or if it needs to use a tool. If it needs a tool, it calls it automatically, reads the result, and writes you a nice answer.
 
-NOVA currently has 11 built-in tools, plus any MCP tools from external servers.
+NOVA has eleven built-in tools (ten, if code execution is switched off), three that show a card in the chat, four that change its memory when you ask, the tools of each [connected service](/docs/connections), and any MCP tools from external servers.
 
 ## Built-in tools
 
@@ -81,9 +81,11 @@ File: `tools/files.py`
 
 ### `rag_search`
 
-Searches the knowledge base (uploaded documents) for relevant information. Uses ChromaDB vector similarity search with nomic-embed-text embeddings.
+Searches NOVA's memory, [the brain](/docs/brain): your notes, what was learnt in earlier conversations and the documents of the chat's project. It combines search by meaning (nomic-embed-text embeddings) with keyword search, and never returns another project's notes. The name is kept from when it searched a separate knowledge base.
 
-**Example:** _"What does the contract say about termination?"_ (after uploading the contract PDF)
+NOVA already recalls related notes for every message on its own; this tool is for when the model wants to look something up on purpose. See [Memory across chats](/docs/memory).
+
+**Example:** _"What does the contract say about termination?"_ (in a chat inside the project the contract was added to)
 
 File: `tools/rag_tool.py`
 
@@ -99,7 +101,7 @@ File: `tools/web_search.py`
 
 ### `execute_python`
 
-Executes Python code in a sandboxed subprocess. Supports math, data processing, and algorithms. Blocked operations: file system access, network calls, system calls.
+Executes Python code in a sandbox: the container under Docker, or macOS's built-in sandbox natively on a Mac — no network, and read access to the workspace folder only. Where no sandbox is available (Linux or Windows without the container), each run waits for your confirmation. See [Code Execution](/docs/code-execution).
 
 **Examples:**
 - _"Calculate the fibonacci sequence up to 100"_
@@ -115,15 +117,47 @@ Counts the tokens in the current conversation. Useful for tracking usage.
 
 File: `tools/conversation_tokens.py`
 
+## Cards in the chat
+
+These do nothing on their own: they show a card and wait for you. File:
+`agent/chat_tools.py`.
+
+| Tool | What the card does |
+|------|--------------------|
+| `connect_service` | Asks you to sign in to Google, Microsoft or GitHub when a request needs it. If sign-in to that service is not available yet, the card says it is coming soon. |
+| `create_automation` | Shows **Create this routine?** with what NOVA will do and when. Nothing is created until you choose Create. See [Routines and the inbox](/docs/scheduler). |
+| `list_automations` | Lists your routines (no card). |
+
+## Memory tools
+
+Used when you ask NOVA to remember, keep or forget something. File:
+`brain/tools.py`. See [The Brain](/docs/brain#ask-nova-to-remember-or-forget).
+
+| Tool | What it does |
+|------|--------------|
+| `remember` | Adds one sentence to `profile.md`, under `## Learnt by NOVA` |
+| `save_file_to_memory` | Saves the text of a file attached to the message as a note |
+| `find_to_forget` | Lists the lines and notes that match what you want forgotten, without deleting anything |
+| `forget` | Deletes only lines and notes `find_to_forget` offered in the same chat, and keeps a fingerprint so they are not written back |
+
+The cards and the memory tools are only offered in a chat with you, never to
+a routine or to another agent sending NOVA a task.
+
+## How tool calls look in the chat
+
+You never see a tool's id. While NOVA works, one line under the reply names
+the current step in plain words — *Searching the web…*, *Checking your Google
+Calendar…*, *Forgetting…* — and a finished reply folds what ran into a single
+line such as *Used Google Calendar and web search*, which opens onto the list
+of steps. A tool NOVA has no phrase for reads *Using a tool…*.
+
 ## MCP tools (from external servers)
 
 These tools come from external MCP servers configured in `mcp_servers.json`.
-
-### `SearchDocsByLangChain`
-
-Searches the LangChain documentation. Comes from the LangChain Docs MCP server at `https://docs.langchain.com/mcp`.
-
-**Example:** _"How do I create a LangGraph agent?"_
+None is configured by default. For example, adding the LangChain Docs server
+(`https://docs.langchain.com/mcp`, the entry in `mcp_servers.example.json`)
+gives the agent `SearchDocsByLangChain`, which searches the LangChain
+documentation. See [MCP](/docs/mcp).
 
 ## How to add a new tool
 

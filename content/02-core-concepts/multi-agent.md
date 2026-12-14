@@ -13,7 +13,6 @@ going in circles, and how to plug in an agent that lives somewhere else.
 ## The graph
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'primaryColor':'#052e16','primaryTextColor':'#86efac','primaryBorderColor':'#22c55e','lineColor':'#22c55e','secondaryColor':'#0d0d0d','tertiaryColor':'#0d0d0d','fontFamily':'ui-monospace, SFMono-Regular, monospace','fontSize':'13px'}}}%%
 flowchart TD
     START(["START"]) --> P["planner<br/>request → task DAG"]
     P -- "plan" --> E["executor<br/>runs the DAG in dependency waves"]
@@ -24,18 +23,17 @@ flowchart TD
     E -- "all settled" --> A
     A --> FIN(["END"])
     F --> FIN
-
-    classDef node fill:#052e16,stroke:#22c55e,stroke-width:1px,color:#86efac;
-    classDef edge fill:#0d0d0d,stroke:#15803d,stroke-width:1px,color:#4ade80;
-    class P,E,R,A,F node;
-    class START,FIN edge;
 ```
 
 The **fallback** branch matters as much as the orchestrated one. Splitting
 "what time is it?" across four agents is pure overhead, so the planner is
 allowed to decline — and when it does, the turn runs through exactly the graph
 NOVA used before the orchestrator existed. A plan of fewer than two tasks is
-treated as declining.
+treated as declining. With
+[automatic model choice](/docs/models#choose-the-model-automatically) on, a
+message the routing rules call simple does not even ask the planner: it goes
+straight to the fallback, and a turn the planner does split moves to the heavy
+model.
 
 `executor → repair → executor` is the only cycle. `MAX_REPAIR_ROUNDS`
 (`agent/orchestrator.py`) terminates it: once the repair budget is spent the
@@ -110,6 +108,15 @@ Three distinct mechanisms, for three distinct failures:
   exist, and a worker asked to write a document from missing research will
   invent one.
 
+**Finding nothing is not a failure.** No unread email, no event on Friday, no
+open issue: that is an answer. Workers are told so, and a worker that still
+reports `FAILED:` after its tools ran without error, with a reason that reads
+as "none found", is turned back into a result — so the task is not marked
+failed, retried or repaired, and the reply simply says there was nothing.
+Service tools add a reminder to an empty listing for the same reason. A
+failure that a repair later fixed is reported to the aggregator as superseded,
+so the answer does not mention it as a problem.
+
 Stopping a run marks every unfinished task `canceled` and says so, rather than
 leaving agents that never report back.
 
@@ -132,9 +139,20 @@ NOVA_A2A_PEERS=https://acme.example,https://research.internal
   routes work to it, degrading the run to what NOVA can do alone.
 - Cards are cached for five minutes (`registry._PEER_CACHE_SECONDS`).
 
+A peer that needs a bearer token gets it from `NOVA_A2A_PEER_TOKENS`, as
+`<address>=<token>` pairs:
+
+```bash
+NOVA_A2A_PEER_TOKENS=https://acme.example=s3cret,https://research.internal=0ther
+```
+
 NOVA is itself a peer. It serves `POST /a2a` (`message/send`) and answers as a
 *single* agent — the caller gets one reply, not an org chart. Two instances can
-therefore point at each other.
+therefore point at each other. A program on the same computer (a
+script, a coding assistant) can send it tasks as it is; from anywhere else,
+set `NOVA_A2A_TOKEN` and have the caller send `Authorization: Bearer <token>`.
+NOVA also answers only this computer unless `NOVA_ALLOW_LAN=true`, so a peer on
+another machine needs both, or a tunnel listed in `NOVA_PUBLIC_URL`.
 
 The seam is one field: `AgentSpec.endpoint`. Set it, and `worker.run_task`
 dispatches over the wire; leave it empty and the task compiles a local graph.
@@ -159,6 +177,30 @@ it, a `note` explaining which ceiling was hit.
 The run is stamped onto the assistant message it produced, so every reply in a
 conversation keeps its own diagram across a reload — the session state only
 ever holds the latest turn's plan.
+
+## What you see in the chat
+
+The chat draws the run as it happens.
+
+- **The run diagram.** NOVA, drawn as its sparkle, sits at the top; each task
+  is a node with the helper doing it. The helpers — Research, Advisor, Mail,
+  Calendar, Documents and GitHub — are small animated characters, each with
+  its own way of breathing, looking about and working. A helper's mood follows its task:
+  busy while it works, happy for a moment when it finishes, thoughtful when
+  it failed, still while it waits. A remote agent gets a plain grey stand-in.
+  With reduced motion turned on in your system, they barely move.
+- **Plain words, not tool names.** A node's subtitle says what its helper is
+  doing right now — *Checking your Google Calendar…*, *Searching the web…* —
+  instead of a tool id. The same phrases are used outside a run.
+- **The step NOVA is on.** While a reply is on its way, one line under it
+  names the current step, with the service's icon.
+- **A folded summary afterwards.** A finished reply shows *Used Google Calendar
+  and web search* (or whatever ran) with the services' icons. Open it to see
+  each step, with *· 3 times* where a step repeated.
+- **Links, not ids.** Service tools hand the model each event, email, file,
+  issue or pull request as a link, with dates in your local time, and keep
+  the ids in a separate block the model is told never to show. So answers
+  say *[Dinner at Casa Lola](…) on Thursday at 20:30* rather than an event id.
 
 ## Adding an internal agent
 

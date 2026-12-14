@@ -19,9 +19,12 @@ All endpoints return JSON unless otherwise noted. Errors follow the format `{"de
 - [Settings](#settings)
 - [Ollama](#ollama)
 - [Connections](#connections)
-- [Memory](#memory)
-- [Documents](#documents)
+- [Projects](#projects)
+- [Brain](#brain)
+- [Review panel](#review-panel)
 - [Scheduler](#scheduler)
+- [Inbox](#inbox)
+- [Live events](#live-events)
 - [A2A (agent-to-agent)](#a2a-agent-to-agent)
 - [Health](#health)
 
@@ -38,14 +41,16 @@ Send a message and receive a complete response.
 ```json
 {
   "message": "What is the capital of France?",
-  "session_id": "optional-session-id"
+  "session_id": "optional-session-id",
+  "project_id": "optional-project-id"
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `message` | string | Yes | User message |
-| `session_id` | string | No | Session identifier. Generated if omitted. |
+| `session_id` | string | No | Session identifier: letters, digits, `_`, `-` and `:`. Defaults to `default`. |
+| `project_id` | string | No | The [project](/docs/projects) this chat belongs to. Omitted, the chat stays where it is. An unknown id answers `404`. |
 
 **Response:**
 
@@ -83,11 +88,13 @@ Send a message and receive the response as a Server-Sent Events (SSE) stream.
 
 | Event | Data | Description |
 |-------|------|-------------|
-| `token` | `{"content": "..."}` | Partial response token |
+| `token` | `{"content": "..."}` | A piece of the answer. Answer text only: a thinking model's reasoning never arrives here |
+| `reasoning` | `{"content": "..."}` | A piece of the model's reasoning, shown apart from the answer |
+| `reset` | `{"content": "...", "reasoning": "..."}` | Replaces everything received so far, when text that streamed as answer turns out to be reasoning (or the other way round) |
 | `tool_start` | `{"name": "calculator", "task_id": "T1"}` | Tool invocation started. `task_id` is present only during an orchestrated run |
 | `tool_end` | `{"name": "calculator", "result": "...", "task_id": "T1"}` | Tool invocation completed |
 | `status` | `{"message": "..."}` | Status update |
-| `done` | `{"response": "...", "tools_used": [...], "token_usage": {...}, "total_tokens": N, "iteration_count": N, "elapsed_seconds": N, "cancelled": false}` | Final complete response |
+| `done` | `{"response": "...", "reasoning": "...", "reasoning_seconds": N, "tools_used": [...], "token_usage": {...}, "total_tokens": N, "iteration_count": N, "elapsed_seconds": N, "model": "qwen3:4b", "route_reason": "simple", "cancelled": false}` | Final complete response. `model` is the model that answered; `route_reason` says why it was chosen when [automatic choice](/docs/models#choose-the-model-automatically) is on (`simple`, `attachments`, `project`, `code`, `long`, `keyword:…`, `escalated:plan`, `escalated:error`…). `reasoning` and `reasoning_seconds` are `null` when the model did not think |
 | `error` | `{"message": "..."}` | Error occurred |
 | `cancelled` | `{}` | Emitted just before `done` when the user pressed stop |
 
@@ -136,6 +143,11 @@ Retrieve the conversation history for a session.
 }
 ```
 
+An assistant message can also carry `elapsed_seconds`, `token_usage`, `model`
+and `route_reason` (as in the `done` event) and `reasoning` and
+`reasoning_seconds`, the reasoning kept apart from `content`. Replies saved
+before reasoning was separated are split when the history is loaded.
+
 An assistant message produced by an orchestrated turn also carries `run_id` and
 the `plan` behind it, so a reloaded conversation can redraw each reply's agent
 diagram — including the tools each agent called and what it cost:
@@ -167,7 +179,8 @@ diagram — including the tools each agent called and what it cost:
 
 ### DELETE /api/v1/chat/history/{session_id}
 
-Clear the conversation history for a session.
+Delete a chat. Deleting a chat does not have to mean forgetting what was said
+in it, so that is a separate choice.
 
 **Path Parameters:**
 
@@ -175,13 +188,24 @@ Clear the conversation history for a session.
 |-----------|------|-------------|
 | `session_id` | string | Session identifier |
 
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `forget` | bool | `false` | Also delete the chat's conversation note and every line the brain learnt from it |
+
 **Response:** `200 OK`
 
 ```json
 {
-  "detail": "Session history cleared"
+  "status": "cleared",
+  "session_id": "abc123",
+  "forgotten_notes": 3
 }
 ```
+
+`forgotten_notes` counts the notes that were deleted or edited; it is `0`
+without `forget`.
 
 ---
 
@@ -204,7 +228,21 @@ user saw on screen. `stopped` is `false` when there was nothing running.
 
 ### GET /api/v1/chat/history
 
-List every stored session with its title and last-activity timestamp.
+List every stored session with its title, last-activity timestamp and the
+`project_id` of the project it belongs to (`null` for none).
+
+---
+
+### PUT /api/v1/chat/history/{session_id}/project
+
+Move a chat into a project, or out of any project with `null`.
+
+```json
+{"project_id": "9d6f…"}
+```
+
+**Response:** `{"session_id": "abc123", "project_id": "9d6f…"}`. An unknown
+project answers `404`.
 
 ---
 
@@ -240,27 +278,60 @@ Get the current LLM configuration.
 
 ```json
 {
-  "model_name": "llama3",
+  "provider": "ollama",
+  "model_name": "qwen3:14b",
   "temperature": 0.7,
-  "ollama_base_url": "http://localhost:11434"
+  "ollama_base_url": "http://localhost:11434",
+  "model_tiers": {"basic": ["…"], "intermediate": ["…"], "advanced": ["…"]},
+  "openai_key_set": false,
+  "anthropic_key_set": false,
+  "openai_key_masked": "",
+  "anthropic_key_masked": "",
+  "gemini_key_set": false,
+  "gemini_key_masked": "",
+  "routing_enabled": false,
+  "light_model": "qwen3:4b",
+  "heavy_model": "qwen3:14b"
 }
 ```
+
+API keys are never returned, only whether one is set and a masked form.
+`provider` is `ollama`, `openai`, `anthropic` or `gemini`. With Ollama,
+`light_model` comes back as `qwen3:4b` when none was chosen and that model is
+installed, and empty when no light model is available; `heavy_model` is the
+model that will actually be used (the active one when none was chosen).
 
 ---
 
 ### PUT /api/v1/settings
 
-Update LLM configuration. All fields are optional; only provided fields are updated.
+Update LLM configuration. All fields are optional; only provided fields are
+updated. The model is rebuilt with the new values first; if that fails,
+nothing changes and the answer is `400`. Changes are saved to
+`data/settings.json` (API keys encrypted) and take priority over `.env`. No
+endpoint ever returns an API key: `GET /api/v1/settings` says only whether
+each one is set, with a masked hint.
 
 **Request Body:**
 
 ```json
 {
-  "model_name": "mistral",
+  "provider": "ollama",
+  "model_name": "qwen3:8b",
   "temperature": 0.5,
-  "ollama_base_url": "http://localhost:11434"
+  "ollama_base_url": "http://localhost:11434",
+  "openai_api_key": "sk-…",
+  "anthropic_api_key": "sk-ant-…",
+  "gemini_api_key": "AIza…",
+  "routing_enabled": true,
+  "light_model": "qwen3:4b",
+  "heavy_model": "qwen3:14b"
 }
 ```
+
+`light_model` and `heavy_model` are Ollama model names, up to 200 characters;
+an empty string means "choose for me". `POST /api/v1/providers/test` checks a
+key for `openai`, `anthropic` or `gemini` and lists the models it opens.
 
 **Response:** Updated settings object (same shape as GET).
 
@@ -277,8 +348,8 @@ List all models available in the connected Ollama instance.
 ```json
 {
   "models": [
-    {"name": "llama3", "size": 4661224676, "modified_at": "2024-01-15T10:30:00Z"},
-    {"name": "mistral", "size": 4109865472, "modified_at": "2024-01-10T08:00:00Z"}
+    {"name": "qwen3:14b", "size": 9276198565, "modified_at": "2026-12-01T10:30:00Z", "tier": "intermediate"},
+    {"name": "nomic-embed-text:latest", "size": 274302450, "modified_at": "2026-11-20T08:00:00Z", "tier": "unknown"}
   ]
 }
 ```
@@ -289,7 +360,7 @@ List all models available in the connected Ollama instance.
 |--------|----------|-------------|
 | `GET` | `/api/v1/ollama/status` | Whether the Ollama service is reachable |
 | `POST` | `/api/v1/ollama/start` | Start the local Ollama service |
-| `GET` | `/api/v1/ollama/catalog` | Browse pullable models |
+| `GET` | `/api/v1/ollama/catalog` | The models NOVA knows. Each has `name`, `tier`, `size_gb`, `downloaded`, `fits` (`true`, `false`, or `null` when unknown) and `recommended` (the default for this machine). See [Choosing a model](/docs/models) |
 | `POST` | `/api/v1/ollama/pull` | Pull a model (streamed progress) |
 | `POST` | `/api/v1/providers/test` | Validate credentials for a provider |
 
@@ -297,12 +368,14 @@ List all models available in the connected Ollama instance.
 
 ## Connections
 
-OAuth connections to Google, Microsoft and GitHub. See
-[Connected Services](/docs/connections) for the flow these endpoints implement.
+Sign-in to Google, Microsoft and GitHub. See
+[Connected services](/docs/connections) for the flows these endpoints
+implement.
 
 ### GET /api/v1/connections
 
-Return the connection state of every supported provider.
+Return the connection state of every supported provider, and how to sign in
+to each.
 
 **Response:**
 
@@ -312,26 +385,33 @@ Return the connection state of every supported provider.
     {
       "provider": "google",
       "label": "Google",
+      "description": "Gmail, Calendar, Drive, Sheets and Docs",
+      "sign_in": "pkce",
       "configured": true,
-      "credentials_source": "database",
+      "credentials_source": "builtin",
       "connected": true,
       "account_email": "you@gmail.com",
-      "scopes": ["https://www.googleapis.com/auth/gmail.modify"],
-      "required_scopes": ["https://www.googleapis.com/auth/gmail.modify"],
-      "expires_at": "2026-08-03T13:40:00Z",
+      "account_name": "You",
+      "scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
+      "required_scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
+      "expires_at": "2026-12-13T13:40:00Z",
       "redirect_uri": "http://localhost:5173/api/v1/connections/google/callback",
+      "console_url": "https://console.cloud.google.com/apis/credentials",
       "supports_auto_setup": false
     }
   ]
 }
 ```
 
-`credentials_source` is `database` or `environment`, telling you where the app
-credentials came from.
+| Field | Meaning |
+|-------|---------|
+| `sign_in` | `pkce`: open the authorisation URL in a popup. `device`: GitHub with a code the user types. `setup_required`: there is no client id to sign in with yet. |
+| `credentials_source` | Where the client came from: `database` (saved in the interface), `environment` (`*_CLIENT_ID` and `*_CLIENT_SECRET`), `builtin` (a public client id, no secret) or `null`. |
 
 ### POST /api/v1/connections/{provider}/authorize
 
-Return the provider's authorization URL for the UI to open in a popup.
+Return the provider's authorisation URL for the UI to open in a popup. The
+request carries a PKCE challenge; the verifier stays in the API.
 
 **Query parameters:** `lang` — UI language for the callback page (default `en`).
 
@@ -345,23 +425,74 @@ Return the provider's authorization URL for the UI to open in a popup.
 }
 ```
 
+Answers `409` when the provider signs in with a device code instead, and `400`
+when it is not set up.
+
 ### GET /api/v1/connections/{provider}/callback
 
 The provider's redirect target. Exchanges the code for tokens, stores them
 encrypted and returns a small HTML page that closes the popup. Not called
 directly by clients.
 
+### POST /api/v1/connections/github/device
+
+Start a GitHub device sign-in.
+
+```json
+{
+  "user_code": "WDJB-MJHT",
+  "verification_uri": "https://github.com/login/device",
+  "expires_in": 900,
+  "interval": 5
+}
+```
+
+The user types `user_code` at `verification_uri`. The API polls GitHub in the
+background; the secret half of the flow never leaves it. Answers `400` when
+GitHub is not set up, `409` when GitHub is configured with an application of
+your own (use `/authorize`), and `502` when GitHub cannot be reached.
+
+### GET /api/v1/connections/github/device/status
+
+```json
+{"status": "pending", "error": null}
+```
+
+`status` is `pending`, `connected`, `expired` or `denied`. With no sign-in in
+progress the answer is `expired`.
+
 ### DELETE /api/v1/connections/{provider}
 
-Disconnect the account and delete NOVA's copy of its tokens. This does not
-revoke the grant provider-side.
+Disconnect the account. NOVA first asks the provider to revoke its access
+(best effort, five seconds at most), then deletes its copy of the tokens
+whatever the provider answered.
 
-### Application setup
+```json
+{
+  "provider": "google",
+  "disconnected": true,
+  "revoked": true,
+  "revocation": "revoked",
+  "manage_url": "https://myaccount.google.com/permissions"
+}
+```
+
+`revocation` is `revoked`, `failed` (the provider did not confirm),
+`unsupported` (Microsoft, and GitHub through NOVA's built-in client, which has
+no secret to revoke with) or `none` (nothing was connected). When `revoked` is
+false, `manage_url` is the page where the user removes NOVA's access by hand
+(it is sent when `revoked` is true as well).
+
+### Your own application
+
+The interface no longer has a form for these; they remain for scripts and for
+applications saved by older versions. See
+[Use your own app](/docs/connections#use-your-own-app).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `PUT` | `/api/v1/connections/{provider}/credentials` | Store the app `client_id` / `client_secret` (plus `tenant_id` for Microsoft) |
-| `DELETE` | `/api/v1/connections/{provider}/credentials` | Forget the app credentials; every connection to that provider is dropped too |
+| `PUT` | `/api/v1/connections/{provider}/credentials` | Store an application's `client_id` and `client_secret` (plus `tenant_id` for Microsoft), encrypted |
+| `DELETE` | `/api/v1/connections/{provider}/credentials` | Forget that application. Connections made through it are dropped; a connection made through a public client id stays |
 | `POST` | `/api/v1/connections/github/setup/manifest` | Build the GitHub App manifest for one-click registration |
 | `GET` | `/api/v1/connections/github/setup/callback` | GitHub's manifest redirect target |
 
@@ -369,345 +500,436 @@ Credential changes re-bind the agent's service tools immediately — no restart.
 
 ---
 
-## Memory
+## Projects
 
-### GET /api/v1/memory/facts
+A project groups chats and gives them their own instructions, documents and
+area of the brain. See [Projects and documents](/docs/projects).
 
-List all stored memory facts.
-
-**Response:**
-
-```json
-{
-  "facts": [
-    {"id": "fact-1", "content": "User prefers Python over JavaScript", "created_at": "2024-01-15T10:00:00Z"}
-  ]
+```
+Project {
+  id, name, slug, color: string|null, created_at,
+  instructions: string, chat_count: number, document_count: number
 }
 ```
 
----
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/projects` | — | `{ "projects": Project[] }` |
+| `POST` | `/api/v1/projects` | `{ "name", "color"? }` | `Project` |
+| `PATCH` | `/api/v1/projects/{id}` | `{ "name"?, "color"?, "instructions"? }` | `Project` |
+| `DELETE` | `/api/v1/projects/{id}?forget=true\|false` | — | `{ "deleted": true }` |
 
-### DELETE /api/v1/memory/facts
+- `name` is 1 to 80 characters; `color` is a hex colour such as `#22c55e`.
+- `slug` is the folder name in the brain (`projects/<slug>/`). It is set when
+  the project is created and does not change when the project is renamed.
+- `instructions` is the body of `projects/<slug>/project.md`, up to 20,000
+  characters.
+- `DELETE` keeps the project's chats (they leave the project). With
+  `forget=true` the project's folder in the brain is deleted too, documents
+  included; without it the notes stay on disk.
 
-Clear all stored facts.
+### Documents
 
-**Response:** `200 OK`
-
-```json
-{
-  "detail": "All facts cleared"
+```
+ProjectDocument {
+  id, project_id, name, kind: "upload"|"drive"|"onedrive", mime, size,
+  chunks, note_path, source_url: string|null,
+  source_path: string|null,   // Drive folders it came from: "Marketing › 2026"
+  status: "ready", added_at
 }
 ```
 
----
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/projects/{id}/documents` | — | `{ "documents": ProjectDocument[] }` |
+| `POST` | `/api/v1/projects/{id}/documents` | multipart `file` | `ProjectDocument` |
+| `POST` | `/api/v1/projects/{id}/documents/remote` | `{ "provider": "google"\|"microsoft", "file_id" }` | `ProjectDocument` |
+| `DELETE` | `/api/v1/projects/{id}/documents/{document_id}` | — | `{ "deleted": true }` |
+| `POST` | `/api/v1/projects/{id}/documents/delete` | `{ "ids": [...] }`, 1 to 200 | `{ "deleted": [...], "failed": [...] }`. Removes several documents at once; duplicates are ignored, and an id that is not a document of this project is listed in `failed`. The index is updated once |
+| `GET` | `/api/v1/connections/{provider}/files?q=` | — | `{ "files": [{ "id", "name", "mime", "modified", "url" }] }` |
 
-### GET /api/v1/memory/episodes
-
-List episodic memory summaries.
-
-**Query Parameters:**
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `limit` | int | 20 | Maximum number of episodes to return |
-| `offset` | int | 0 | Pagination offset |
-
-**Response:**
-
-```json
-{
-  "episodes": [
-    {"id": "ep-1", "summary": "User asked about deploying Docker containers", "created_at": "2024-01-15T10:00:00Z"}
-  ],
-  "total": 1
-}
-```
-
----
-
-### DELETE /api/v1/memory/episodes
-
-Clear all episodic memories.
-
-**Response:** `200 OK`
-
-```json
-{
-  "detail": "All episodes cleared"
-}
-```
-
----
-
-## Documents
-
-### POST /api/v1/documents/upload
-
-Upload a document for RAG indexing. The document is chunked and embedded automatically.
-
-**Request:** `multipart/form-data`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `file` | file | Document file (.pdf, .txt, .md). Max 50 MB. |
-
-**Response:** `201 Created`
-
-```json
-{
-  "document_id": "doc-abc123",
-  "filename": "report.pdf",
-  "status": "processing",
-  "created_at": "2024-01-15T10:00:00Z"
-}
-```
+- Accepted types: `pdf`, `txt`, `md`, `docx`, `xlsx`, `csv`, `pptx`. Anything
+  else, or a file with no readable text, answers `400`. More than 50 MB
+  answers `413`.
+- The file is read, its text becomes the note at `note_path`, and the bytes
+  are dropped. Nothing else is stored.
+- `/connections/{provider}/files` lists up to 30 files of the user's Google
+  Drive or OneDrive, most recent first, filtered by name with `q`. It answers
+  `409` when that service is not signed in.
 
 **Example:**
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/documents/upload \
-  -F "file=@/path/to/report.pdf"
+curl -X POST http://localhost:8000/api/v1/projects/$PROJECT_ID/documents \
+  -F "file=@report.pdf"
 ```
 
----
+### Google Drive: browse and import
 
-### GET /api/v1/documents
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/connections/google/places` | — | `{ "places": [{ "id", "kind", "name" }] }` |
+| `GET` | `/api/v1/connections/google/browse?place=&folder=&q=&page_token=&with_path=` | — | `{ "items": DriveItem[], "next_page_token", "incomplete", "path" }` |
+| `POST` | `/api/v1/projects/{id}/imports` | `{ "provider": "google", "ids": [...], "label"? }` | `202` `DriveImport` |
+| `GET` | `/api/v1/projects/{id}/imports` | — | `{ "imports": DriveImport[] }`, newest first |
+| `GET` | `/api/v1/projects/{id}/imports/{job_id}` | — | `DriveImport` |
+| `POST` | `/api/v1/projects/{id}/imports/{job_id}/cancel` | — | `DriveImport` |
+| `GET` | `/api/v1/projects/{id}/linked-folders` | — | `{ "folders": [{ "id", "name", "drive_id", "linked_at", "last_synced_at" }] }` |
+| `POST` | `/api/v1/projects/{id}/linked-folders/sync` | `{ "ids"? }` | `202` `DriveImport`; `404` if none is linked |
+| `DELETE` | `/api/v1/projects/{id}/linked-folders/{folder_id}` | — | `{ "unlinked": true }` |
 
-List all uploaded documents.
-
-**Query Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `status` | string | Filter by status: `processing`, `ready`, `error` |
-
-**Response:**
-
-```json
-{
-  "documents": [
-    {
-      "document_id": "doc-abc123",
-      "filename": "report.pdf",
-      "status": "ready",
-      "created_at": "2024-01-15T10:00:00Z"
-    }
-  ]
+```
+DriveItem {
+  id, name, mime, folder: bool, supported: bool, modified, size, owner,
+  icon_link, url, drive_id, shortcut: bool
+}
+DriveImport {
+  id, project_id, provider, label,
+  status: "listing"|"importing"|"saving"|"done"|"cancelled"|"failed",
+  found, total, done, imported, updated, skipped: { reason: count },
+  failed, failures: [{ name, reason }], current, capped, too_deep,
+  limits: { max_depth: 5, max_files: 500 }, folders, error,
+  started_at, finished_at
 }
 ```
 
----
-
-### GET /api/v1/documents/{document_id}
-
-Get details for a specific document.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `document_id` | string | Document identifier |
-
-**Response:**
-
-```json
-{
-  "document_id": "doc-abc123",
-  "filename": "report.pdf",
-  "status": "ready",
-  "chunk_count": 42,
-  "created_at": "2024-01-15T10:00:00Z"
-}
-```
+- `place` is `my-drive`, `shared-with-me`, `starred`, `recent` or
+  `drive:<shared drive id>`. Pages hold 50 items, folders first. Every request
+  includes shared drives; inside one it is scoped to it. `q` searches names
+  in the place, or in the open folder only. `with_path=true` adds the
+  folders from the place down to `folder`, for breadcrumbs.
+- An import takes up to 200 file and folder ids. Folders are read
+  recursively, five levels deep at most, and an import reads 500 files at
+  most. Files already in the project (same Drive id) are skipped when
+  unchanged and updated in place when changed. Skip reasons: `video`,
+  `image`, `audio`, `archive`, `other` (types NOVA cannot read),
+  `unchanged`, `too_large`, `no_text`, `limit`.
+- A failure on one file does not stop the others; rate limits (`429`, or
+  `403` with a rate-limit reason) are retried with a growing wait. The brain
+  is indexed once, at the end.
+- Progress is also sent on `GET /api/v1/events` as
+  `{ "type": "import", "job": DriveImport }`, a few times a second at most.
+- Imports are kept in memory: a restart of the API forgets running and
+  finished ones (what they added stays). Linked folders are kept.
+- Each of these answers `409` when Google is not signed in.
 
 ---
 
-### DELETE /api/v1/documents/{document_id}
+## Brain
 
-Delete a document and its associated embeddings.
+Notes, the link graph and search over [the brain](/docs/brain). Paths are
+relative to the vault, use forward slashes and end in `.md`. A path that
+leaves the vault, or points into a hidden folder, answers `400`.
 
-**Path Parameters:**
+```
+NoteSummary { path, title, type, project: string|null, updated: string|null }
+Note        { ...NoteSummary, meta: object, body: string, mtime: string }
+type: "profile"|"instructions"|"memory"|"conversation"|"project"|
+      "document"|"context"|"resolution"|"note"
+```
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `document_id` | string | Document identifier |
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/v1/brain/status` | `{ "path", "notes", "available" }` — where the brain is and whether it can be used |
+| `GET` | `/api/v1/brain/notes?project=&type=` | `{ "notes": NoteSummary[] }`. `project` is a project's slug |
+| `GET` | `/api/v1/brain/note?path=` | One `Note` |
+| `PUT` | `/api/v1/brain/note` | Create or update a note |
+| `POST` | `/api/v1/brain/note/rename` | `{ "path", "new_path" }` → `Note`. `409` if the target exists |
+| `DELETE` | `/api/v1/brain/note?path=` | `{ "deleted": true }` |
+| `GET` | `/api/v1/brain/graph?project=` | `{ "nodes": [{ "id", "title", "type", "project" }], "edges": [{ "source", "target" }] }` |
+| `GET` | `/api/v1/brain/search?q=&project=&limit=` | `{ "results": [{ "path", "title", "snippet", "score" }] }`, one result per note, `limit` 1 to 50 (default 10) |
+| `POST` | `/api/v1/brain/reindex` | Throw the search index away and rebuild it from the notes. `{ "notes": number }` |
 
-**Response:** `200 OK`
+### PUT /api/v1/brain/note
 
 ```json
 {
-  "detail": "Document deleted"
+  "path": "context/gym.md",
+  "body": "# Gym\n\nThe membership costs 45 euros a month.\n",
+  "mtime": "1765648931000000000"
 }
 ```
+
+- Omit `mtime` to create a note. To update one, send back the `mtime` you
+  received when you read it: it is an opaque token.
+- If the file changed on disk since then, the answer is `409` and nothing is
+  written. Read the note again and retry.
+- `meta` is optional. When given it replaces the note's front matter, except
+  `id` and `created`, which NOVA keeps.
+- Anything in `body` that looks like a credential is replaced with
+  `[redacted]` before saving.
+- `profile.md` and `instructions.md` can be edited but not renamed or deleted.
+
+[Personalisation](/docs/personalisation) is these two notes, read and written
+through this endpoint.
+
+In the graph, a link resolves by path first, then by a file name that is
+unique in the vault; anything else is left out. With `project`, the graph
+holds that project's notes and the notes they link to, and every note of a
+project is joined to its `project.md`.
+
+---
+
+## Review panel
+
+Contradictions between notes, and the user's rulings. See
+[Review panel](/docs/review).
+
+```
+Review {
+  id, status: "open"|"resolved"|"dismissed", summary,
+  sources: [{ path, title, excerpt }], comment: string|null,
+  created_at, resolved_at: string|null,
+  resolved_by: "user"|"nova"|null   // "nova": settled as newer information, or set aside by Check again
+}
+```
+
+| Method | Endpoint | Body | Answers |
+|--------|----------|------|---------|
+| `GET` | `/api/v1/brain/reviews?status=` | — | `{ "reviews": Review[], "open": number }`. `status` is `open`, `resolved` or `dismissed`; omitted lists all |
+| `POST` | `/api/v1/brain/reviews/{id}/resolve` | `{ "comment" }` | `Review`. Saves the comment as a note in `reviews/` |
+| `POST` | `/api/v1/brain/reviews/{id}/dismiss` | — | `Review` |
+| `POST` | `/api/v1/brain/reviews/scan` | — | `{ "started": bool }`. Checks the lasting facts among the 200 most recently changed notes in the background; `false` if a scan is already running |
+| `GET` | `/api/v1/brain/reviews/scan` | — | `{ "running": bool }` |
+| `POST` | `/api/v1/brain/reviews/recheck` | — | `{ "checked", "kept", "dismissed", "resolved" }`. Judges every open review again under the current rules: sets aside those that are no longer a conflict, settles those that are a newer fact, keeps the rest |
 
 ---
 
 ## Scheduler
 
-### GET /api/v1/scheduler/tasks
+[Routines](/docs/scheduler): prompts that run on a schedule. The interface
+calls them routines; these endpoints keep their older names. Every endpoint
+that returns text for people accepts `?lang=en` or `?lang=es` for the wording
+of `human` and of failure reasons.
 
-List all scheduled tasks.
+```
+Schedule {
+  kind: "once"|"daily"|"weekly"|"monthly"|"interval",
+  time?: "HH:MM",          // daily, weekly, monthly — 24-hour
+  days?: number[],         // weekly — 0 = Monday … 6 = Sunday
+  day_of_month?: number,   // monthly — 1 to 31; 31 means the last day
+  every_minutes?: number,  // interval — at least 1
+  at?: string              // once — ISO date and time, in the future
+}
 
-**Response:**
-
-```json
-{
-  "tasks": [
-    {
-      "task_id": "task-001",
-      "name": "Daily Summary",
-      "prompt": "Summarize today's news",
-      "trigger_type": "cron",
-      "trigger_args": {"hour": 9, "minute": 0},
-      "enabled": true,
-      "created_at": "2024-01-15T10:00:00Z"
-    }
-  ]
+Task {
+  id, name, prompt, enabled,
+  schedule: Schedule|null,     // null: old trigger arguments a plain schedule cannot express
+  human: string,               // "Every Friday at 09:00"
+  timezone: string|null,       // IANA name; null means the machine's zone
+  next_run: string|null,       // ISO date-time; null when disabled or finished
+  next_run_at: string|null,    // same value, the name older clients read
+  last_run_at, created_at, updated_at,
+  trigger_type, trigger_args   // kept for older clients; informational when schedule is set
 }
 ```
 
----
+Fields that do not belong to a schedule's `kind` are dropped, so a form can
+send its whole state.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/v1/scheduler/tasks` | `{ "tasks": Task[], "count" }` |
+| `POST` | `/api/v1/scheduler/tasks` | Create a task. `201` with the `Task` |
+| `GET` | `/api/v1/scheduler/tasks/{task_id}` | One `Task` |
+| `PUT` | `/api/v1/scheduler/tasks/{task_id}` | Partial update. Fields left out or sent as `null` stay as they are |
+| `DELETE` | `/api/v1/scheduler/tasks/{task_id}` | Delete the task, with its run history and its inbox results |
+| `POST` | `/api/v1/scheduler/tasks/{task_id}/run` | Run it now. `202` with `{ "started": true, "task_id" }`; `409` if it is already running. The result arrives in the [inbox](#inbox) |
+| `GET` | `/api/v1/scheduler/tasks/{task_id}/logs` | The task's run history, newest first |
+| `GET` | `/api/v1/scheduler/templates` | The ready-made routines. Creates nothing |
+| `POST` | `/api/v1/scheduler/parse` | Read a routine out of a sentence. Creates nothing |
 
 ### POST /api/v1/scheduler/tasks
 
-Create a new scheduled task.
-
-**Request Body:**
-
 ```json
 {
-  "name": "Daily Summary",
-  "prompt": "Summarize the top 5 tech news stories today",
-  "trigger_type": "cron",
-  "trigger_args": {"hour": 9, "minute": 0},
+  "name": "Check the invoices",
+  "prompt": "Check the invoices",
+  "schedule": {"kind": "weekly", "time": "09:00", "days": [4]},
+  "timezone": "Europe/Madrid",
   "enabled": true
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `name` | string | Yes | Human-readable task name |
-| `prompt` | string | Yes | Prompt sent to the agent on each execution |
-| `trigger_type` | string | Yes | `"cron"` or `"interval"` |
-| `trigger_args` | object | Yes | Trigger configuration (see below) |
+| `name` | string | Yes | 1 to 200 characters |
+| `prompt` | string | Yes | The prompt sent to the agent on each run |
+| `schedule` | Schedule | Yes, unless the trigger pair is given | When it runs |
+| `timezone` | string | No | IANA time zone of the schedule. Defaults to the machine's zone |
 | `enabled` | bool | No | Defaults to `true` |
 
-**Trigger args for `cron`:** `{hour, minute, day_of_week, month, day}` (APScheduler cron fields).
-
-**Trigger args for `interval`:** `{seconds?, minutes?, hours?, days?}`.
-
-**Response:** `201 Created` -- the created task object.
-
-**Example:**
-
-```bash
-curl -X POST http://localhost:8000/api/v1/scheduler/tasks \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Hourly Check",
-    "prompt": "Check system status and report anomalies",
-    "trigger_type": "interval",
-    "trigger_args": {"hours": 1},
-    "enabled": true
-  }'
-```
-
----
-
-### GET /api/v1/scheduler/tasks/{task_id}
-
-Get a specific scheduled task.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Response:** Task object (same shape as list items).
-
----
-
-### PUT /api/v1/scheduler/tasks/{task_id}
-
-Update a scheduled task. All fields are optional; only provided fields are updated.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Request Body:**
+**Response:** `201 Created`
 
 ```json
 {
-  "name": "Updated Name",
-  "prompt": "New prompt text",
-  "trigger_type": "interval",
-  "trigger_args": {"minutes": 30},
-  "enabled": false
+  "id": "0b9f…",
+  "name": "Check the invoices",
+  "prompt": "Check the invoices",
+  "schedule": {"kind": "weekly", "time": "09:00", "days": [4]},
+  "human": "Every Friday at 09:00",
+  "timezone": "Europe/Madrid",
+  "enabled": true,
+  "next_run": "2026-12-18T09:00:00+01:00",
+  "next_run_at": "2026-12-18T09:00:00+01:00",
+  "trigger_type": "cron",
+  "trigger_args": {"hour": 9, "minute": 0, "timezone": "Europe/Madrid", "day_of_week": "4"}
 }
 ```
 
-**Response:** Updated task object.
+A schedule that cannot run — a one-off in the past, an unknown time zone, a
+missing time — answers `422` with a message meant for the user.
 
----
+**Older clients.** `trigger_type` (`"cron"` or `"interval"`) and
+`trigger_args` (raw APScheduler arguments) are still accepted in place of
+`schedule`, and tasks stored that way keep running from them. Sending the
+trigger pair in an update drops the task's `schedule`, so the two never
+disagree. New clients should send `schedule`.
 
-### DELETE /api/v1/scheduler/tasks/{task_id}
-
-Delete a scheduled task.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Response:** `200 OK`
+### POST /api/v1/scheduler/parse
 
 ```json
-{
-  "detail": "Task deleted"
-}
+{"text": "every Friday at 9 check the invoices", "timezone": "Europe/Madrid"}
 ```
 
----
-
-### GET /api/v1/scheduler/tasks/{task_id}/logs
-
-Get execution logs for a scheduled task.
-
-**Path Parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `task_id` | string | Task identifier |
-
-**Query Parameters:**
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `limit` | int | 20 | Maximum number of log entries |
-| `offset` | int | 0 | Pagination offset |
-| `status` | string | -- | Filter by execution status: `success`, `error` |
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `text` | string | Yes | The sentence, up to 1,000 characters |
+| `timezone` | string | No | IANA time zone. Defaults to the machine's zone |
+| `lang` | string | No | `en` or `es` for the wording. Defaults to the language of the sentence |
 
 **Response:**
 
 ```json
 {
-  "logs": [
+  "name": "Check the invoices",
+  "prompt": "Check the invoices",
+  "schedule": {"kind": "weekly", "time": "09:00", "days": [4]},
+  "human": "Every Friday at 09:00"
+}
+```
+
+Nothing is created: show the result, let the user confirm, then call
+`POST /scheduler/tasks`. A sentence that only says when ("every weekday at
+9") answers `200` with an empty `name` and `prompt`: ask the user what NOVA
+should do. A sentence NOVA cannot turn into a routine answers `422` with a
+suggestion in `detail` and a stable `code`: `no_schedule`, `past`,
+`need_time` or `bad_timezone`.
+
+### GET /api/v1/scheduler/templates
+
+```json
+{
+  "templates": [
     {
-      "log_id": "log-001",
-      "task_id": "task-001",
+      "id": "weekly-review",
+      "name": "Weekly review",
+      "prompt": "Review what we worked on this week using your memory and notes: …",
+      "schedule": {"kind": "weekly", "time": "17:00", "days": [4]},
+      "human": "Every Friday at 17:00",
+      "requires": null
+    }
+  ]
+}
+```
+
+`requires` names the connection a template needs (`"google"`, `"microsoft"`)
+or is `null`.
+
+### GET /api/v1/scheduler/tasks/{task_id}/logs
+
+**Query Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `limit` | int | 20 | 1 to 100 |
+| `offset` | int | 0 | Runs to skip |
+| `status` | string | — | Only runs with this status: `running`, `success` or `error` |
+
+**Response:**
+
+```json
+{
+  "executions": [
+    {
+      "id": "exec-1",
+      "task_id": "0b9f…",
+      "started_at": "2026-12-18T09:00:00+01:00",
+      "finished_at": "2026-12-18T09:00:21+01:00",
+      "duration_seconds": 21.4,
       "status": "success",
-      "response": "System status: all services operational.",
-      "executed_at": "2024-01-15T09:00:00Z",
-      "duration_ms": 3200
+      "succeeded": true,
+      "result": "Three invoices are due this week…",
+      "failure_reason": null,
+      "result_summary": "Three invoices are due this week…",
+      "error": null,
+      "tokens_used": 5120
     }
   ],
-  "total": 1
+  "count": 1
 }
+```
+
+- `succeeded` is `true` or `false` once the run has ended and `null` while it
+  is running.
+- `result` is the answer shortened for a list; `result_summary` keeps up to
+  2,000 characters. The whole answer is served by the [inbox](#inbox).
+- `failure_reason` says why a run failed in plain language; `error` keeps the
+  raw text. A run cut short because NOVA was closed has the error
+  `interrupted`.
+
+---
+
+## Inbox
+
+The finished runs of every routine, with their whole answer. See
+[Routines and the inbox](/docs/scheduler#the-inbox). Every endpoint accepts
+`?lang=en` or `?lang=es` for the wording of failure reasons.
+
+```
+InboxItem {
+  id,                       // the run's id
+  task_id, task_name,
+  status: "success"|"error",
+  started_at, finished_at,
+  text,                     // the whole answer, or a plain reason for a failure
+  read: bool
+}
+```
+
+| Method | Endpoint | Answers |
+|--------|----------|---------|
+| `GET` | `/api/v1/inbox?limit=30&offset=0` | `{ "items": InboxItem[], "total", "unread" }`, newest first. `limit` is 1 to 200 |
+| `GET` | `/api/v1/inbox/unread-count` | `{ "count" }` |
+| `POST` | `/api/v1/inbox/read-all` | `{ "updated" }` |
+| `POST` | `/api/v1/inbox/{id}/read` | `{ "read": true }`; `404` if it is not in the inbox |
+| `DELETE` | `/api/v1/inbox/{id}` | `{ "deleted": true }`. Removes it from the inbox only: the run stays in the routine's logs |
+
+A run still under way is not in the inbox. A run cut short because NOVA was
+closed appears, unread, as a failure.
+
+---
+
+## Live events
+
+### GET /api/v1/events
+
+A Server-Sent Events stream the interface keeps open to hear about things that
+happen outside a chat. Each message is one `data:` line of JSON with a `type`;
+there are no named SSE events.
+
+| `type` | Data | When |
+|--------|------|------|
+| `ping` | `{ "type": "ping" }` | At once, then after every 20 seconds without another event |
+| `inbox` | `{ "type": "inbox", "id", "task_id", "task_name", "status", "preview" }` | A routine run finished. `preview` is the start of the result (or of the reason it failed), at most 120 characters |
+| `import` | `{ "type": "import", "job": DriveImport }` | Progress of a [Google Drive import](#google-drive-browse-and-import) |
+
+A client that falls too far behind is dropped and its stream ends; reconnect
+and fetch the unread count again. The interface retries with a growing wait,
+up to 30 seconds.
+
+```bash
+curl -N http://localhost:8000/api/v1/events
 ```
 
 ---
@@ -748,6 +970,14 @@ worse than advertising none.
 The JSON-RPC endpoint the card advertises. Also at the origin, because the URL
 a peer reads from the card must be the URL it can post to.
 
+**A program on the same computer needs nothing**: a request straight to
+`127.0.0.1` or `localhost`, with no proxy headers, is accepted. Anything else
+(another machine, a tunnel, a reverse proxy) is refused (`403`) unless
+`NOVA_A2A_TOKEN` is set, and then needs `Authorization: Bearer
+<NOVA_A2A_TOKEN>` (`401` without it). A task runs NOVA's whole agent with your
+connected accounts, so reaching the port from elsewhere must not be enough.
+The card stays public.
+
 Only `message/send` is supported. NOVA answers as a **single** agent: it runs
 its whole orchestrator over the request and returns one reply. That the work
 was split across several internal agents is not the caller's business.
@@ -759,6 +989,7 @@ session, so a peer gets the same memory a human user would.
 
 ```bash
 curl -X POST http://localhost:8000/a2a \
+  -H "Authorization: Bearer $NOVA_A2A_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "jsonrpc": "2.0",
@@ -831,12 +1062,13 @@ Health check endpoint. Returns the status of the API and its subsystems.
 
 ```json
 {
-  "status": "healthy",
+  "status": "ok",
+  "service": "nova-agent",
+  "version": "0.10.0",
   "subsystems": {
-    "ollama": "connected",
-    "database": "connected",
     "scheduler": "running",
-    "memory": "ready"
+    "memory": "ok",
+    "ollama": "connected"
   }
 }
 ```

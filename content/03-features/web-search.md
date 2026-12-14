@@ -2,7 +2,7 @@
 title: Web Search
 slug: web-search
 category: Features
-order: 1
+order: 6
 icon: Globe
 summary: Live web results through Tavily or DuckDuckGo, and how the agent decides to search.
 ---
