@@ -12,8 +12,11 @@ in your browser. It assumes no previous experience with Ollama, Python tooling
 or Node.js: every step says what it does, why NOVA needs it, and how to check
 that it worked before you move on.
 
-The commands are for **macOS** with [Homebrew](https://brew.sh). On Linux the
-steps are the same; install the tools with your package manager instead.
+The commands are for **macOS** with [Homebrew](https://brew.sh). On
+**Windows 10 or 11** the steps are the same, in PowerShell: each step has its
+Windows commands under *On Windows*, and [Before you start on
+Windows](#before-you-start-on-windows) comes first. On **Linux** the steps are
+the same as on macOS; *On Linux* notes say how to install the tools.
 
 ## How NOVA fits together
 
@@ -22,7 +25,7 @@ step make sense:
 
 | Piece | What it is | Where it comes from |
 |-------|------------|---------------------|
-| **Ollama** | The program that runs the AI models. It does the "thinking". | Installed on your Mac |
+| **Ollama** | The program that runs the AI models. It does the "thinking". | Installed on your computer |
 | **The models** | The AI itself: one model to chat, one to search your notes and documents. | Downloaded through Ollama |
 | **nova-api** | NOVA itself: the agent, its tools, its memory and the API. Written in Python. | The `nova-api` repository |
 | **nova-frontend** | The web page you chat in. Written in TypeScript. | The `nova-frontend` repository |
@@ -39,9 +42,38 @@ There are two ways to run the last two pieces:
 - **Natively**: you install Python and Node.js tooling and start the API and
   the web page in two terminals. Best if you want to change NOVA's own code.
 
-Either way, **Ollama always runs directly on your Mac**, never in a container:
-containers on a Mac cannot use the GPU, and without it every answer would be
-many times slower.
+Either way, **Ollama always runs directly on your computer**, never in a
+container: containers on a Mac cannot use the GPU, and without it every answer
+would be many times slower.
+
+## Before you start on Windows
+
+Skip this on macOS and Linux.
+
+**Use PowerShell.** Open it from the Start menu (type *PowerShell*). An
+ordinary window is enough: nothing in this guide needs *Run as
+administrator*. The tools are installed with **winget**, which comes with
+Windows 10 and 11; if `winget --version` says it is not recognised, install
+*App Installer* from the Microsoft Store.
+
+**Open a new PowerShell window after each install.** A window that was already
+open does not see a tool installed after it started, and says the command
+is not recognised.
+
+**Let PowerShell run scripts.** By default Windows refuses to run PowerShell
+scripts, and both NOVA's launcher (`dev.ps1`) and npm (`npm.ps1`) are
+scripts. Allow them for your own user, once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+`RemoteSigned` runs scripts that are on your computer, including the ones you
+clone with Git, and still refuses unsigned scripts downloaded from the internet
+in a browser. It changes nothing for other users and needs no administrator.
+If you would rather leave the policy alone, start NOVA with
+`powershell -ExecutionPolicy Bypass -File .\dev.ps1` and type `npm.cmd`
+wherever this guide says `npm`.
 
 ## Step 1. Install and start Ollama
 
@@ -88,6 +120,40 @@ foreground instead, where its log scrolls past:
 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
 ```
 
+**On Windows:**
+
+```powershell
+winget install Ollama.Ollama
+```
+
+Ollama starts by itself once installed, and again every time you sign in to
+Windows; its icon sits in the notification area, by the clock. The two memory
+settings are user environment variables. `setx` keeps them across restarts:
+
+```powershell
+setx OLLAMA_FLASH_ATTENTION 1
+setx OLLAMA_KV_CACHE_TYPE q8_0
+```
+
+Ollama reads them when it starts, so quit it (right-click its icon → *Quit
+Ollama*) and open it again from the Start menu. To check it worked, open a new
+PowerShell window and type `curl.exe`, not `curl`, which in Windows PowerShell
+is a different command:
+
+```powershell
+curl.exe localhost:11434/api/version
+```
+
+If you get *Failed to connect*, Ollama is not running: open it from the Start
+menu.
+
+**On Linux:** Ollama's install script sets it up as a service that starts on
+its own:
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
 ## Step 2. Download the models
 
 NOVA needs two models.
@@ -100,10 +166,11 @@ ollama pull nomic-embed-text
 ```
 
 **The chat model** is the one that talks to you and decides which tools to
-use. NOVA chooses it for you from how much memory (RAM) your Mac has — Apple
-menu → About This Mac — but you have to download it:
+use. NOVA chooses it for you from how much memory (RAM) your computer has —
+on a Mac, Apple menu → About This Mac; on Windows, Settings → System → About,
+*Installed RAM* — but you have to download it:
 
-| Your Mac's memory | Model NOVA will use | Download size |
+| Your computer's memory | Model NOVA will use | Download size |
 |-------------------|---------------------|---------------|
 | 8 GB | `qwen3:4b` | 2.5 GB |
 | 16 GB | `qwen3:8b` | 5.2 GB |
@@ -142,8 +209,21 @@ git clone https://github.com/nova-ai-sys/nova-api.git
 git clone https://github.com/nova-ai-sys/nova-frontend.git
 ```
 
+**On Windows,** install Git first, then clone in a new PowerShell window:
+
+```powershell
+winget install Git.Git
+```
+
+```powershell
+mkdir -Force ~\dev
+cd ~\dev
+git clone https://github.com/nova-ai-sys/nova-api.git
+git clone https://github.com/nova-ai-sys/nova-frontend.git
+```
+
 That is all the preparation there is. **NOVA needs no settings file**: every
-setting has a default, and the model is chosen for your Mac.
+setting has a default, and the model is chosen for your computer.
 
 If you later want to change something — use a cloud model, add a web search
 key — you can do most of it from Settings in the interface. The rest goes in
@@ -207,6 +287,22 @@ Your chats, settings and connections are kept in the `data/` folder inside
 `nova-api`. Both are folders on your Mac, not inside the containers, so they
 survive stopping and rebuilding.
 
+**On Windows,** install Docker Desktop (it runs on WSL 2, which its installer
+sets up). There is no `make` on Windows, so run what `make up` runs. The
+compose file finds your workspace through `HOME`, which Windows does not set,
+so name it first:
+
+```powershell
+mkdir -Force ~\NOVA, ..\nova-sys, data
+$env:NOVA_WORKSPACE = "$HOME\NOVA"
+docker compose up -d --build
+```
+
+Instead of `make down` and `make logs`: `docker compose down` and
+`docker compose logs -f --tail=100`. Set `NOVA_WORKSPACE` again in each new
+window before `docker compose up`, or put `NOVA_WORKSPACE=C:\Users\<you>\NOVA`
+in `.env`.
+
 **From your phone:** on the same Wi-Fi, open `http://<your-mac's-address>:5173`.
 Find the address in System Settings → Wi-Fi → Details (for example
 `192.168.1.20`).
@@ -224,6 +320,20 @@ brew install uv node
   folder, `.venv`, so they never clash with anything else on your Mac.
 - **Node.js** comes with **npm**, which does the same for the web page's
   JavaScript libraries (`package.json` → the `node_modules` folder).
+
+**On Windows:**
+
+```powershell
+winget install astral-sh.uv
+winget install OpenJS.NodeJS.LTS
+```
+
+**On Linux:** install uv with its script, and Node.js 20.19 or newer (the
+current LTS) from your package manager or https://nodejs.org:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
 **Check it worked:** `uv --version` and `npm --version` both print a version.
 
@@ -248,6 +358,29 @@ started separately, as in step 1.
 Both halves reload by themselves when you edit their code. **Press `Ctrl+C`
 once to stop both.**
 
+**On Windows,** there is no `make`, and NOVA's Windows launcher, `dev.ps1`,
+starts only the API: the chat page runs in a second PowerShell window. In the
+first, from `nova-api`:
+
+```powershell
+uv sync
+.\dev.ps1
+```
+
+`uv sync` installs NOVA's Python libraries (first time only; uv also fetches a
+suitable Python if you have none). `dev.ps1` starts the API on port 8000 and
+reloads it when you edit its code. It does not check Ollama, so if NOVA cannot
+answer, look at step 1 again. In a second window:
+
+```powershell
+cd ~\dev\nova-frontend
+npm install
+npm run dev
+```
+
+`npm install` is needed the first time only. Stop each half with `Ctrl+C` in
+its own window.
+
 **Check it worked:**
 
 - http://localhost:8000/health should show `"status":"ok"` and
@@ -261,11 +394,16 @@ on its own — run `make api` in `nova-api` and `npm run dev` in
 `nova-frontend` instead. The chat page forwards everything under `/api` to
 port 8000, so both must be running.
 
-One difference from Docker: natively, code the agent writes runs **on your Mac
-with your permissions**, limited but not isolated. NOVA warns about this in
+One difference from Docker: natively, code the agent writes runs **on your
+computer with your permissions**, limited but not isolated. NOVA warns about this in
 the API's log when it starts. To keep the sandbox, set
 `CODE_EXEC_MODE=disabled` in `.env`, or run only the sandbox container and
 point NOVA at it — see [Code Execution](/docs/code-execution).
+
+**On Windows, the Python tool cannot run code natively yet:** its limits on the
+running code use parts of Python that only exist on macOS and Linux, so every
+run fails. Set `CODE_EXEC_MODE=disabled` in `.env` (step 7 shows how to create
+it), or use the sandbox container as above.
 
 ## Step 5. Give NOVA files to read
 
@@ -315,9 +453,11 @@ sidebar.
   NOVA's settings.
 
 To create a `.env`, copy the example (`cp -n .env.example .env` in
-`nova-api`; `-n` never overwrites one you already have) and edit it. After
+`nova-api`; `-n` never overwrites one you already have) and edit it. In
+PowerShell: `if (-not (Test-Path .env)) { Copy-Item .env.example .env }`, then
+`notepad .env`. After
 changing `.env`, restart NOVA: `make down && make up` with Docker, or `Ctrl+C`
-and `make dev` natively.
+and `make dev` natively (on Windows, `.\dev.ps1` and `npm run dev`).
 
 ## Reference: the settings people change
 
@@ -360,6 +500,9 @@ servers go in `mcp_servers.json` — see [MCP](/docs/mcp).
 | What you see | What to do |
 |--------------|-----------|
 | `curl localhost:11434/api/version` → *Connection refused* | Ollama is not running: `brew services restart ollama` |
+| Windows: *running scripts is disabled on this system* | Allow scripts once, as in [Before you start on Windows](#before-you-start-on-windows) |
+| Windows: *The term 'uv' (or `git`, `npm`, `winget`) is not recognized* | Open a new PowerShell window after installing; if `winget` itself is missing, install *App Installer* from the Microsoft Store |
+| Windows: `curl.exe localhost:11434/api/version` → *Failed to connect* | Ollama is not running: open it from the Start menu |
 | The chat page says the API is unreachable | Docker: `make logs`. Natively: is `make dev` still running? Look for an error above its last lines |
 | `/health` shows `"ollama":"unreachable"` under Docker | Ollama must be running on the Mac itself, not in Docker. Check with the `curl` above |
 | "model not found" | `ollama pull <model>`, or pick an installed one in settings |
