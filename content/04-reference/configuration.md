@@ -63,6 +63,35 @@ Everything below is optional.
 | `NOVA_MODELS_PATH` | _(none)_ | Where the model files are stored. Only used by the system monitor, to mark the disk that holds them. Falls back to `OLLAMA_MODELS`, then to `~/.ollama/models`. |
 | `OLLAMA_MODELS` | _(none)_ | Ollama's own variable for its model folder. NOVA reads it only as the fallback above. |
 
+### Choosing the model automatically
+
+**Settings → Models → Choose the model automatically** sends each message to
+one of two local models: a light one for simple messages, which answers
+faster, and a heavy one for the rest. It works only with Ollama; a cloud
+provider always uses its one model. These are set only in the interface and
+saved to `data/settings.json`:
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| `routing_enabled` | `false` | Turns automatic choice on. |
+| `light_model` | `qwen3:4b` if installed | The model for simple messages. With none installed, every message goes to the heavy model. |
+| `heavy_model` | the active model | The model for everything else, and for routines and other agents. |
+
+A message goes to the heavy model when files are attached, the chat is in a
+project, the previous reply came from several agents, it contains code, it is
+longer than 400 characters, it asks for several steps ("y luego", "and then",
+a numbered list), it asks for analysis, a comparison, a report, a plan, a
+summary, programming or debugging, or a long translation, or the conversation
+already has 40 messages. Anything else — greetings, short questions, dates,
+quick facts, a reminder or a routine — goes to the light model. The rules
+make no model call of their own.
+
+If the light model fails, or the turn turns out to need several agents, it
+moves to the heavy model. Under each reply NOVA shows which model answered;
+hover over it to see why. Two large models (9 GB or more each) do not fit in
+24 GB together, and Ollama would swap them on every change: pick a small light
+model.
+
 ## The brain and memory
 
 See [The Brain](/docs/brain) and [Memory across chats](/docs/memory).
